@@ -4,12 +4,12 @@ module task_select "task_select.beak"
     intent "Which arm runs"
     body
       select @6:3
-        recv x:Int a @7:5
-          eval (format "a " x) @7:5
-        recv y:Int b @8:5
-          eval (format "b " y) @8:5
+        recv x:Opt<Int> a @7:5
+          return (format "a " x) @7:5
+        recv y:Opt<Int> b @8:5
+          return (format "b " y) @8:5
         else @9:5
-      return @6:3
+          return "none" @9:5
   fn scene(fill_a:Bool,fill_b:Bool)->Str!{task} @11:1
     intent "Prepare channels and select"
     body

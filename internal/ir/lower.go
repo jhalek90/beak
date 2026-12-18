@@ -547,8 +547,8 @@ func (f *fnLower) stmt(s ast.Stmt, sk sink) {
 		f.emit(w)
 		f.unitTail(sk, src)
 	case *ast.Select:
-		f.selectStmt(s)
-		f.unitTail(sk, src)
+		// a select delivers the value of the arm that ran, like a match
+		f.selectStmt(s, sk)
 	case *ast.Return:
 		r := &Return{Src: src}
 		if s.Value != nil {
@@ -660,14 +660,15 @@ func (f *fnLower) forStmt(s *ast.For) {
 	f.emit(fr)
 }
 
-func (f *fnLower) selectStmt(s *ast.Select) {
+func (f *fnLower) selectStmt(s *ast.Select, sk sink) {
 	sel := &Select{Src: srcOf(s)}
 	for _, a := range s.Arms {
 		arm := &SelArm{Src: srcOf(a), Else: a.Else}
 		if !a.Else {
 			arm.Chan = f.expr(a.Chan)
 			if ct := arm.Chan.TypeOf(); ct.Kind == TChan && len(ct.Args) > 0 {
-				arm.Type = ct.Args[0]
+				// the arm binds what recv gives: Some(v), or None once the channel is closed
+				arm.Type = &Type{Kind: TNamed, Name: "Opt", Enum: true, Args: []*Type{ct.Args[0]}}
 			}
 		}
 		f.push(false)
@@ -678,9 +679,11 @@ func (f *fnLower) selectStmt(s *ast.Select) {
 		}
 		arm.Body = f.collect(func() {
 			if a.Body != nil {
-				f.block(a.Body.Stmts, sink{kind: sinkDrop}, false)
+				f.block(a.Body.Stmts, sk, false)
 			} else if a.Value != nil {
-				f.finish(f.expr(a.Value), sink{kind: sinkDrop}, arm.Src)
+				f.finish(f.expr(a.Value), sk, arm.Src)
+			} else {
+				f.unitTail(sk, arm.Src)
 			}
 		})
 		f.pop()
