@@ -163,6 +163,9 @@ func (c *collector) decl(d ast.Decl) {
 		})
 	case *ast.FnDecl:
 		c.node(d, "fn", d.Name, func() {
+			if d.Intent != nil {
+				c.node(d.Intent, "intent", "", nil)
+			}
 			for _, k := range d.Req {
 				c.node(k, "req", "", func() { c.expr(k.Cond) })
 			}

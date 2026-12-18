@@ -109,7 +109,9 @@ func TestReplaceFunctionKeepsUnchangedBody(t *testing.T) {
 	if after["let n=qs|>sum"] != before["let n=qs|>sum"] {
 		t.Error("unchanged body statement lost its id")
 	}
-	if len(res.NewIDs["0"]) != 1 || res.NewIDs["0"][0] != after["n*k"] || len(res.Lost) != 1 || res.Lost[0] != before["n"] {
+	// the intent changed too, so it gets a fresh id like any other changed line inside a replace
+	if len(res.NewIDs["0"]) != 2 || res.NewIDs["0"][1] != after["n*k"] || res.NewIDs["0"][0] != after["intent \"Sum times k\""] ||
+		len(res.Lost) != 2 || res.Lost[0] != before["intent \"Sum\""] || res.Lost[1] != before["n"] {
 		t.Errorf("new %v lost %v", res.NewIDs, res.Lost)
 	}
 	if strings.Contains(res.Text, "a note that moves") {
@@ -227,11 +229,11 @@ func TestInlineNodes(t *testing.T) {
 	}
 	before := byText(r, nodes)
 	_, d := Apply("src/paint.beak", r.Text, sc, &Batch{File: "src/paint.beak", Sum: sc.Sum, Ops: []Op{{Op: "delete", ID: before["Red->1"]}}})
-	if d == nil || d.Code != "E506" || !strings.Contains(d.Msg, "#6") {
+	if d == nil || d.Code != "E506" || !strings.Contains(d.Msg, "#7") {
 		t.Errorf("op on an inline arm: %v", d)
 	}
 	res, d := Apply("src/paint.beak", r.Text, sc, &Batch{File: "src/paint.beak", Sum: sc.Sum,
-		Ops: []Op{{Op: "replace", ID: "6", Text: "let n=match c|Red->10|Green->2"}, {Op: "insert_after", ID: "1", Text: "use util"}}})
+		Ops: []Op{{Op: "replace", ID: "7", Text: "let n=match c|Red->10|Green->2"}, {Op: "insert_after", ID: "1", Text: "use util"}}})
 	if d != nil {
 		t.Fatal(d.Text())
 	}
@@ -260,5 +262,20 @@ func TestReplaceChangedThenUnchanged(t *testing.T) {
 	sameIDs(t, before, after, "fn total(qs:List<Int>)->Int", "n")
 	if len(res.NewIDs["0"]) != 1 || res.NewIDs["0"][0] != after["let n=qs|>sum|>abs"] {
 		t.Errorf("new %v", res.NewIDs)
+	}
+}
+
+// TestIntent: a function's intent line is a node of its own: it can be replaced by id, and
+// nothing can go before it.
+func TestIntent(t *testing.T) {
+	src, sc, before := setup(t)
+	id := before[`intent "Sum"`]
+	res, after := apply(t, src, sc, Op{Op: "replace", ID: id, Text: `intent "Sum all quantities"`})
+	if after[`intent "Sum all quantities"`] != id || len(res.NewIDs["0"]) != 0 || len(res.Lost) != 0 {
+		t.Errorf("replaced intent: id %q (was %s), new %v lost %v", after[`intent "Sum all quantities"`], id, res.NewIDs, res.Lost)
+	}
+	sameIDs(t, before, after, "fn total(qs:List<Int>)->Int", "let n=qs|>sum", "n")
+	if _, d := Apply("src/shop.beak", src, sc, &Batch{File: "src/shop.beak", Sum: sc.Sum, Ops: []Op{{Op: "insert_before", ID: id, Text: "let z=0"}}}); d == nil || d.Code != "E504" {
+		t.Errorf("statement before the intent: %v", d)
 	}
 }

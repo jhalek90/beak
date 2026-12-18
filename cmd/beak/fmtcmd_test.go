@@ -73,10 +73,10 @@ func TestFmtShowSync(t *testing.T) {
 	}
 
 	code, view, _ := runBeak("show", "--ids", file)
-	if code != exitOK || !strings.HasPrefix(view, "-- src/shop.beak sum ") || !strings.Contains(view, "  let n=qs|>sum #3\n") {
+	if code != exitOK || !strings.HasPrefix(view, "-- src/shop.beak sum ") || !strings.Contains(view, "  let n=qs|>sum #4\n") {
 		t.Fatalf("show --ids: exit %d\n%s", code, view)
 	}
-	if code, out, _ := runBeak("show", file, "--node", "#2"); code != exitOK || !strings.HasSuffix(out, "fn total(qs:List<Int>)->Int #2\n  intent \"Sum\"\n  let n=qs|>sum #3\n  n #4\n") {
+	if code, out, _ := runBeak("show", file, "--node", "#2"); code != exitOK || !strings.HasSuffix(out, "fn total(qs:List<Int>)->Int #2\n  intent \"Sum\" #3\n  let n=qs|>sum #4\n  n #5\n") {
 		t.Errorf("show --node: exit %d\n%s", code, out)
 	}
 	if code, out, _ := runBeak("show", file, "--node", "zz"); code != exitUsage || !strings.HasPrefix(out, "E502 ") {
@@ -107,10 +107,10 @@ func TestFmtShowSync(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &rep); err != nil {
 		t.Fatalf("sync --json: %v\n%s", err, out)
 	}
-	if len(rep.New) != 1 || rep.New[0].ID != "5" || rep.New[0].Name != "m" || len(rep.Lost) != 0 {
+	if len(rep.New) != 1 || rep.New[0].ID != "6" || rep.New[0].Name != "m" || len(rep.Lost) != 0 {
 		t.Errorf("sync report: %s", out)
 	}
-	if code, view, _ = runBeak("show", "--ids", file); code != exitOK || !strings.Contains(view, "  let m=len(qs) #5\n  let n=qs|>sum #3\n  n+m #4\n") {
+	if code, view, _ = runBeak("show", "--ids", file); code != exitOK || !strings.Contains(view, "  let m=len(qs) #6\n  let n=qs|>sum #4\n  n+m #5\n") {
 		t.Errorf("show --ids after sync: exit %d\n%s", code, view)
 	}
 
@@ -127,7 +127,7 @@ func TestFmtShowSync(t *testing.T) {
 	if err := os.WriteFile(file, []byte(strings.Replace(edited, "  let m=len(qs)\n", "", 1)), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, _ := runBeak("fmt", file); code != exitOK || !strings.Contains(out, "W508 src/shop.beak:1:1 #5 ") {
+	if code, out, _ := runBeak("fmt", file); code != exitOK || !strings.Contains(out, "W508 src/shop.beak:1:1 #6 ") {
 		t.Errorf("fmt after a deletion: exit %d %s", code, out)
 	}
 }
@@ -180,7 +180,7 @@ func TestEdit(t *testing.T) {
 	t.Chdir(dir)
 	_, view, _ := runBeak("show", "--ids", "src/shop.beak")
 	sum := strings.Fields(strings.SplitN(view, "\n", 2)[0])[3]
-	batch := `{"file":"src/shop.beak","sum":"` + sum + `","ops":[{"op":"insert_after","id":"3","text":"let m=n*2"},{"op":"replace","id":"4","text":"m"}]}`
+	batch := `{"file":"src/shop.beak","sum":"` + sum + `","ops":[{"op":"insert_after","id":"4","text":"let m=n*2"},{"op":"replace","id":"5","text":"m"}]}`
 	var out, errOut strings.Builder
 	if code := editCmd(nil, &out, &errOut, strings.NewReader(batch)); code != exitOK {
 		t.Fatalf("edit: exit %d %s %s", code, out.String(), errOut.String())
@@ -191,10 +191,10 @@ func TestEdit(t *testing.T) {
 		NewIDs map[string][]string `json:"new_ids"`
 		Lost   []string
 	}
-	if err := json.Unmarshal([]byte(out.String()), &reply); err != nil || reply.Sum == sum || len(reply.NewIDs["0"]) != 1 || reply.NewIDs["0"][0] != "5" {
+	if err := json.Unmarshal([]byte(out.String()), &reply); err != nil || reply.Sum == sum || len(reply.NewIDs["0"]) != 1 || reply.NewIDs["0"][0] != "6" {
 		t.Fatalf("reply %s (%v)", out.String(), err)
 	}
-	if code, view, _ := runBeak("show", "--ids", "src/shop.beak"); code != exitOK || !strings.Contains(view, "  let n=qs|>sum #3\n  let m=n*2 #5\n  m #4\n") {
+	if code, view, _ := runBeak("show", "--ids", "src/shop.beak"); code != exitOK || !strings.Contains(view, "  let n=qs|>sum #4\n  let m=n*2 #6\n  m #5\n") {
 		t.Errorf("after edit: exit %d\n%s", code, view)
 	}
 	before := readFile(t, file)
