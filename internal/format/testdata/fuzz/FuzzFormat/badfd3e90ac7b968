@@ -1,0 +1,2 @@
+go test fuzz v1
+string("--0\nmodule a0\n  intent\"\" \n\r--")

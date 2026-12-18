@@ -1,0 +1,104 @@
+-- spacing rules: every line below is written with optional spaces that fmt removes
+module spacing
+  intent "Tight spacing rules of the canonical format"
+  needs db.read,task
+
+use shapes
+use other
+
+type Box<T> =List<T>
+
+type Pair<A,B>
+  left:A
+  right:B
+
+type Code=Str{len 3..8,re r"[A-Z]+"}
+
+type Low=Int{<-1,>=-100}
+
+type Ratio=Float{-1.5..1.5}
+
+type Handler=Fn(Int,Str)->(Opt<Int>)!{db.read}
+
+enum Light=Red|Amber|Green
+
+enum Tree<T>
+  |Leaf
+  |Node(left:Tree<T>,value:T)
+
+enum Size=Small|Large
+
+fn neg(x:Int)->Int
+  intent "Minus signs never touch: a - -b keeps a space"
+  req x>0 and x<100
+  ens result!=0
+  let a=x- -x
+  let b=- -x
+  let c=-(-x)
+  let d=x- -1
+  a+b*c/d%2
+
+fn words(xs:List<Int>,m:Map<Str,Int>)->Bool!{task}
+  intent "A space only after keywords and around word operators"
+  let e:Map<Str,Int> ={}
+  let f:List<Int> =[]
+  let t=spawn work(1)
+  for k,v in m
+    let _=k
+  while not (1 in xs) or false
+    break
+  if x is Light.Red
+    return true
+  else if xs|>len==0
+    return false
+  else
+    return
+  let s="total {len(xs)+1} of {{ braces }}"
+  let r=match get(m,"a")|Some(v) if v>0->v|Some(_)->0|None->-1
+  let g=(a,_)=>a
+  let h=a=>a
+  let i=()=>1
+  let j=if true then 1 else 2
+  xs|>any(x=>x>0)
+
+fn pipes(xs:List<Int>)->Int
+  intent "Three or more stages break; two stay on one line; inner pipes stay inline"
+  let two=xs|>filter(x=>x>0)|>sum
+  let three=xs
+    |>filter(x=>x>0)
+    |>map(x=>x*2)
+    |>sum
+  var v=xs
+    |>sort
+    |>reverse
+    |>first?
+  v=xs
+    |>a
+    |>b
+    |>c
+  f(xs|>a|>b|>c)
+  return xs
+    |>a
+    |>b
+    |>json.decode(1)?
+
+fn blocks(x:Opt<Int>)->Int
+  intent "Block forms as values"
+  let y=match x
+    Some(v)->
+      v+1
+    None->0
+  select
+    v=recv(ch)->log(v)
+    else->
+      log(())
+  y
+
+example "tables"
+  given rows=Pair[left,right]
+    1,"a"
+    2,"b"
+  given body=r"""
+    keep   these   spaces
+    """
+  expect len(rows)==2
