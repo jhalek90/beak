@@ -35,7 +35,9 @@ UPPER = "A".."Z" { "a".."z" | "A".."Z" | "0".."9" } ;       (* types and enum ca
   the parser LL(1) where a name could start either a type or a value.
 - `_` on its own is the wildcard (`WILD`), not an identifier. A name that starts with `_` is private
   to its module *(proposed)*.
-- Keywords are reserved everywhere and cannot be used as names.
+- Keywords are reserved everywhere and cannot be used as names. The built-in type names (`Int Big
+  Float Dec Str Bool Unit List Map Opt Result Chan Task Fn Entry Request Response`) are predeclared
+  and cannot be redefined (`E207`).
 
 ### 2.2 Keywords
 
@@ -47,7 +49,7 @@ spawn  select
 example  spec  given  expect  forall
 ```
 
-37 keywords. `req`, `ens` and `result` are reserved by D8, so no parameter or variable can be named
+35 keywords. `req`, `ens` and `result` are reserved by D8, so no parameter or variable can be named
 `req` (the clash the experiment found is solved by reservation). Some other words are **contextual**:
 they mean something only in one place and are ordinary names elsewhere: `none` (after `needs`), `len`
 and `re` (inside a refinement), `all` (after a type name: `Step.all`), `recv` (in a `select` arm).
@@ -69,7 +71,10 @@ DEC      = DIGITS [ "." DIGITS ] "d" ;               (* Dec: 12.50d, 5d; keeps i
 - The suffixes `n` and `d` follow the digits with no space. `d` is only a suffix on decimal digits:
   `0x1Fd` is the hex number `0x1FD`.
 - There are no negative literals. `-1` is unary minus applied to `1`; the checker folds it.
-- An `INT` literal that does not fit in 64 bits is an error (`E104`); write it with the `n` suffix.
+- An `INT` literal must fit in a signed 64-bit integer (`E104`); write bigger values with the `n`
+  suffix. The check runs after a unary minus is folded into the literal, so the minimum
+  `-9223372036854775808` can be written. Hex literals are signed too: `0x7FFFFFFFFFFFFFFF` is the
+  largest. A malformed number (`1.`, `1_`, `0x`) is also `E104`.
 
 Strings:
 
@@ -81,13 +86,17 @@ RAW_BLOCK  = 'r"""' { any char } '"""' ;
 ```
 
 - A plain string is one line. `{expr}` interpolates the value's text form (`str`); `{{` and `}}` are
-  literal braces. Inside `{...}` the expression may not contain a string literal or a newline
-  (`E105`). An unescaped `}` on its own is an error (`E105`).
+  literal braces. Inside `{...}` the lexer counts brace depth to find the closing `}` (so
+  `{Tally{written:1}}` works; `}}` is not an escape there). The expression may not contain a string
+  literal, a note or a newline, and cannot start with `{` (that would be the `{{` escape) (`E105`).
+  An unescaped `}` on its own, and an unterminated string, are `E105` too. Interpolation is not
+  allowed in `intent`, literal patterns or refinement predicates (`E105`).
 - `r"..."` is raw: no escapes, no interpolation, and it cannot contain `"`. Use it for regexes.
 - `r"""..."""` is raw and may span lines (JSON samples, text fixtures). If the opening `r"""` is
   followed directly by a newline, that newline is not part of the value. The indentation of the line
   holding the closing `"""` is removed from the start of every content line, and the newline before
-  that line is not part of the value either (the C# raw-string rule) *(proposed)*. The lexer reads a
+  that line is not part of the value either (the C# raw-string rule) *(proposed)*. A content line
+  indented less than the closing `"""` is `E105`. The lexer reads a
   string as one token, so newlines inside it never produce `NEWLINE`, `INDENT` or `DEDENT`.
 
 `true` and `false` are keywords. There is no `null` literal.
@@ -100,11 +109,13 @@ RAW_BLOCK  = 'r"""' { any char } '"""' ;
 ```
 
 The lexer takes the longest match (`|>` before `|`, `!=` and `!{` before `!`; a lone `!` is an
-error, since negation is `not`). There is no `>>` token, so `List<List<Int>>` needs no special case.
-One case does need the parser: in a type annotation followed by `=`, as in `let m:Map<Str,Int>={}`,
-the lexer sees `>=`. When the parser expects the `>` that closes a type argument list and finds
-`>=`, it takes the `>` and leaves `=` (the way Java and Rust split `>>`). The formatter writes a
-space there (`let m:Map<Str,Int> ={}`) so the text never reads as a comparison *(proposed)*.
+error (`E107`), since negation is `not`). There is no `>>` token, so `List<List<Int>>` needs no special case.
+One case does need the parser: when a type or type-parameter list closing with `>` is followed by
+`=`, as in `let m:Map<Str,Int>={}`, `type Box<T>=...` or `enum Pair<T>=...`, the lexer sees `>=`.
+When the parser expects the `>` that closes a `<...>` list and finds `>=`, it takes the `>` and
+leaves `=` (the way Java and Rust split `>>`). The formatter writes a space between any closing `>`
+and a following `=` (`let m:Map<Str,Int> ={}`, `type Box<T> =List<T>`) so the text never reads as a
+comparison *(proposed)*.
 
 ### 2.5 Agent notes (D7)
 
@@ -136,8 +147,9 @@ line. Indentation works like Python's, with these rules:
    The canonical formatter never breaks a line inside brackets, but the parser accepts it.
 4. **A line that starts with `|>` continues the previous line.** The lexer looks at the first
    non-blank characters of the next line; if they are `|>`, it emits no `NEWLINE` and no indent
-   token. The continuation line must be indented deeper than the line that started the
-   statement; canonical form is exactly +2 (D6).
+   token. Blank lines and note lines may sit between the two lines. The continuation line must be
+   indented deeper than the line that started the statement, by a multiple of 2 (`E103`);
+   canonical form is exactly +2 (D6).
 5. There is no other continuation: no backslash, and no trailing operator. Wrap a long condition in
    parentheses.
 6. At the end of the file the lexer emits `NEWLINE` (if the last line had content) and then a
@@ -153,7 +165,7 @@ line. Indentation works like Python's, with these rules:
   `,` or `:`, or inside brackets. A space stays only where two words would otherwise merge: after a
   keyword (`let x`, `fn f`, `needs none`, `not x`, `a and b`, `x is Create`, `k in m`,
   `if c then a else b`), and between `len`/`re` and their argument in a refinement. There is no
-  space before `!{`. Two more exceptions: `- -x` keeps a space (section 2.5) and a type annotation closing with `>`
+  space before `!{`. Two more exceptions: `- -x` keeps a space (section 2.5) and a closing `>` of a `<...>` list
   keeps a space before `=` (section 2.4).
 - **Pipelines:** a pipeline with three or more `|>` stages that is a whole statement, or the whole
   right side of `let`, `var`, an assignment or `return`, puts each stage on its own line, starting
@@ -210,7 +222,7 @@ case        = UPPER [ "(" field_decl { "," field_decl } ")" ] ;
 field_decl  = LOWER ":" type ;
 type_params = "<" UPPER { "," UPPER } ">" ;
 
-type        = base_type [ refinement ] | fn_type ;
+type        = base_type [ refinement ] | fn_type | "(" type ")" ;
 base_type   = [ LOWER "." ] UPPER [ "<" type { "," type } ">" ] ;   (* Int, List<T>, orders.Event *)
 fn_type     = "Fn" "(" [ type { "," type } ] ")" "->" type [ effects ] ;
 refinement  = "{" pred { "," pred } "}" ;            (* all predicates must hold *)
@@ -226,6 +238,8 @@ effects     = "!{" effect { "," effect } "}" ;
 - `type Name` followed by an indented field list is a **record**. `type Name=T` is an **alias**; an
   alias of a refined type is a **refinement type** (`type Qty=Int{>=0}`).
 - `Fn` is a reserved type name (like `Int`); function types are the only types that can carry effects.
+  Effects after a `Fn` type always belong to it (greedy). A function that returns a function and has
+  effects of its own parenthesizes the return type: `fn f()->(Fn(Int)->Int)!{db}`.
 - **Refinement braces versus record braces:** a `{` directly after a type, in a type position
   (after `:`, `->`, inside `<...>`, after `type X=`), is always a refinement. A record literal is
   always `UPPER{` in an expression position. The parser always knows which position it is in, so
@@ -275,10 +289,16 @@ expr_line   = expr | block_if | block_match ;
   leaves early.
 - `block_if` and `block_match` (below) are the block forms used as values: on the right of `let`,
   `var`, `=` and `return`, or as the last statement of a body.
+- A statement that starts with `if`, `match` or `select` is parsed by `if_stmt`, `match_stmt` or
+  `select_stmt`, never by `assign_or_expr`. At statement level `else` is optional; where the `if` is
+  a value it is required (`E202`). After an `if` condition, `then` chooses `inline_if` and `NEWLINE`
+  the block form.
 - **Line-ending expressions.** `block_if`, `block_match` and tables (section 4.9) end with an
   indented block, so they consume the end of their line. When an expression ends with one of them,
-  the `NEWLINE` that the enclosing rule expects has already been read and is skipped. A line-ending
-  expression must be the last thing on its line: `let x=match y` is fine, `f(match y` + arms is not.
+  the `NEWLINE` that the enclosing rule expects has already been read and is skipped, and the
+  expression ends there: no operator, postfix, `,` or argument after the closing `DEDENT` continues
+  it, even if the next line starts with `-` or `(`. A line-ending expression must be the last thing
+  on its line: `let x=match y` is fine, `f(match y` + arms is not (`E109`).
 
 ### 4.4 If and match
 
@@ -335,11 +355,12 @@ and_expr    = not_expr { "and" not_expr } ;
 not_expr    = "not" not_expr | cmp_expr ;
 cmp_expr    = pipe_expr [ ( cmp_op | "in" ) pipe_expr | "is" case_ref ] ;
 pipe_expr   = add_expr { "|>" pipe_target } ;
-pipe_target = name_ref [ "(" [ args ] ")" ] ;       (* a|>f(b) is f(a,b); a|>f is f(a) *)
+pipe_target = name_ref [ "(" [ args ] ")" ] [ "?" ] ;   (* a|>f(b) is f(a,b); a|>f is f(a); a|>f? is f(a)? *)
 add_expr    = mul_expr { ( "+" | "-" ) mul_expr } ;
 mul_expr    = unary { ( "*" | "/" | "%" ) unary } ;
 unary       = "-" unary | postfix ;
-postfix     = primary { "(" [ args ] ")" | "." LOWER | "?" } ;
+postfix     = primary { "(" [ args ] ")" | "." LOWER | "." UPPER upper_tail | "?" } ;
+              (* "." UPPER only after a module name: orders.Event{...}, orders.Status.Open *)
 args        = expr { "," expr } ;
 name_ref    = LOWER [ "." LOWER ] ;                  (* f, json.decode, orders.summarize *)
 case_ref    = [ UPPER "." ] UPPER ;
@@ -366,6 +387,11 @@ lambda_params = LOWER | WILD | "(" [ binder { "," binder } ] ")" ;
 ```
 
 - `()` is the `Unit` value.
+- A pipe stage is a name or a call, optionally followed by `?`; nothing else. `xs|>len+1` is a
+  syntax error because `|>` binds looser than `+`: write `len(xs)+1` or `(xs|>len)+1`.
+- Records and cases of an imported module are qualified with the module name: `orders.Event{...}`,
+  `orders.Status.Open`. The parser accepts `.UPPER` after any postfix expression; name resolution
+  rejects it unless the left side is a module name (`E201`).
 - `x?` unwraps `Ok(v)` or `Some(v)`; on `Err(e)` or `None` it returns that from the enclosing
   function, whose return type must be the same family with the same error type (`E212`). There is
   no other propagation operator and no implicit conversion between `Opt` and `Result`.
@@ -458,15 +484,18 @@ block, doc or trailing-prose comments.
 
 The grammar is LL(1) with these exceptions, each bounded and cheap in a hand-written parser:
 
-1. **Lambda with one bare parameter** (`x=>...`, `_=>...`): when a primary starts with `LOWER` or
-   `_`, peek one more token; `=>` makes it a lambda. LL(2).
+1. **Lambda with one bare parameter** (`x=>...`, `_=>...`): when an `expr` (level 1, not a
+   `primary`, so `a+x=>x` stays an error) starts with `LOWER` or `_`, peek one more token; `=>`
+   makes it a lambda. LL(2).
 2. **Lambda with parenthesized parameters** (`(a,b)=>`, `(a)=>`, `()=>`): after `(`, a `LOWER` or `_`
    followed by `,` is a parameter list at once. For `(x)` and `()`, the parser reads the group and
    then checks for `=>` after `)`: if found, it re-reads the group as parameters (a "cover grammar":
-   the group must be a single name, or empty). LL(3) at most.
+   the group must be a single name, or empty). Without the cover grammar this is a peek of up to 4
+   tokens (`(`, name, `)`, `=>`); either way it is bounded.
 3. **Assignment** (`x=e`): parse an expression; if the next token is `=`, the expression must be a
    plain `LOWER` name and the statement is an assignment. No extra lookahead, one check after the fact.
-   `select` arms (`r=recv(ch)`) use the same check.
+   (`select` arms need no such check: `sel_arm` is plain LL(1), since a binder and `=` always come
+   first.)
 4. **Continuation lines** starting with `|>`: the lexer peeks at the first non-blank characters of the
    next physical line (section 2.6). The parser never sees it.
 5. **`>=` split** after a type argument list (section 2.4): a token split, not lookahead.
@@ -475,7 +504,8 @@ Everything else is decided by the current token: an upper-case name starts a typ
 lower-case name starts a value; after a `match` scrutinee, `NEWLINE` or `|` chooses the arm form;
 after `type X`, `=` or `NEWLINE` chooses alias or record; after `enum X`, `=` or `NEWLINE` chooses
 the one-line or the block form; after `UPPER` in an expression, `{`, `[`, `(`, `.` or anything
-else chooses record, table, case with payload, qualified case or bare case.
+else chooses record, table, case with payload, qualified case or bare case; after `UPPER .`, the
+next token (`UPPER` or `all`) chooses a qualified case or the case list.
 
 ## 7. Resolved ambiguities from the experiment
 
