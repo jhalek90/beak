@@ -1,0 +1,9 @@
+module indent
+  intent "Indentation errors"
+
+fn f()->Int
+  intent "odd indentation and a bad dedent"
+   let a=1
+  let b=2
+    let c=3
+ b

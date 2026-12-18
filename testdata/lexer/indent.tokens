@@ -1,0 +1,68 @@
+1:1 "module"
+1:8 LOWER indent
+1:14 NEWLINE
+2:3 INDENT
+2:3 "intent"
+2:10 STRING "Indentation edge cases"
+2:34 NEWLINE
+4:1 DEDENT
+4:1 "fn"
+4:4 LOWER f
+4:5 "("
+4:6 LOWER x
+4:7 ":"
+4:8 UPPER Int
+4:11 ")"
+4:12 "->"
+4:14 UPPER Int
+4:17 NEWLINE
+5:3 INDENT
+5:3 "intent"
+5:10 STRING "nested blocks and a dedent to several levels"
+5:56 NEWLINE
+7:3 "if"
+7:6 LOWER x
+7:7 ">"
+7:8 INT 0
+7:9 NEWLINE
+8:5 INDENT
+8:5 "for"
+8:9 LOWER y
+8:11 "in"
+8:14 "["
+8:15 INT 1
+8:16 ","
+9:7 INT 2
+9:8 "]"
+9:9 NEWLINE
+11:7 INDENT
+11:7 "while"
+  note 10:7 "-- a note between statements"
+11:13 LOWER y
+11:14 ">"
+11:15 INT 0
+11:16 NEWLINE
+12:9 INDENT
+12:9 LOWER y
+12:10 "="
+12:11 LOWER y
+12:12 "-"
+12:13 INT 1
+12:14 NEWLINE
+14:3 DEDENT
+14:3 DEDENT
+14:3 DEDENT
+14:3 LOWER x
+  note 13:3 "-- a note at the outer level"
+  note 16:5 "-- a note before a continuation"
+15:5 "|>"
+15:7 LOWER g
+17:5 "|>"
+17:7 LOWER h
+17:8 "("
+17:9 INT 1
+17:10 ")"
+17:11 NEWLINE
+19:1 DEDENT
+  note after 18:1 "-- end-of-file note"
+19:1 EOF

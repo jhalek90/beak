@@ -1,6 +1,6 @@
 # CLAUDE.md: rules for agents working on Beak
 
-Beak is an agent-first language whose toolchain compiles `.beak` to Go, Python and C#. See `spec.md` (v0.2). Status: spec and grammar, no toolchain code yet.
+Beak is an agent-first language whose toolchain compiles `.beak` to Go, Python and C#. See `spec.md` (v0.2). Status: M1a done (lexer, parser, AST, `beak check` for syntax only); see `docs/architecture.md`.
 
 ## Public-repo rule (most important)
 
@@ -18,8 +18,8 @@ Mentioning Corvid (the public dashboard this is built with) is fine.
 ## Project facts
 
 - License: Apache-2.0 (`LICENSE`, `NOTICE`). Do not add code under another license.
-- The toolchain is written in Go (version pinned later).
-- Layout: `spec.md`; `docs/` (`grammar.md`, `cheatsheet.md`, `decisions.md`, `experiments/`); `examples/` (reference programs in the final syntax); `cmd/beak/` (planned); `internal/` (planned); `dist/` (generated per target, COMMITTED, never hand-edited); `tests/`. In Beak projects: `beak.toml`, `src/*.beak`, `.beak/ids/` (id sidecar, COMMITTED) and `.beak/cache/` (ignored).
+- The toolchain is written in Go 1.26 (`go.mod`, module `github.com/jhalek90/beak`), standard library only: no third-party modules.
+- Layout: `spec.md`; `docs/` (`grammar.md`, `cheatsheet.md`, `decisions.md`, `experiments/`); `examples/` (reference programs in the final syntax); `cmd/beak/` (the CLI); `internal/` (`lexer`, `parser`, `ast`, `diag`, `help`); `testdata/` (lexer and parser goldens); `dist/` (generated per target, COMMITTED, never hand-edited); `tests/`. In Beak projects: `beak.toml`, `src/*.beak`, `.beak/ids/` (id sidecar, COMMITTED) and `.beak/cache/` (ignored).
 
 ## Language conventions
 
@@ -49,5 +49,10 @@ Legitimate hits (for example this list, or the word "vendor" in a rule) are fine
 ## Project notes
 
 - Syntax experiment results are in `docs/experiments/syntax/REPORT.md` (style A was then chosen, D4). Experiment tools: `docs/experiments/syntax/tools/README.md`. Token counts use tiktoken 0.14 `o200k_base` as an offline proxy, installed in a venv outside the repo (`<venv-python> docs/experiments/syntax/tools/count_tokens.py FILE...` counts single files); never commit a venv or `go.mod` there. The system Python's tiktoken may be too old for `o200k_base`.
-- `docs/experiments/grammar-check/check_grammar.py` is a TEMPORARY Python checker for `docs/grammar.md` (stdlib only): `python docs/experiments/grammar-check/check_grammar.py examples/*.beak`. Keep it passing when you change the grammar or examples until the Go parser (M1) replaces it.
+- `docs/experiments/grammar-check/check_grammar.py` was a throwaway Python checker for the grammar; the Go parser (`beak check`, M1a) replaces it. It may stay as history but need not pass; the Go toolchain never depends on Python.
 - The word "lambda" in grammar docs is the language construct and is a legitimate hit of the banned-word scan.
+- Go checks: `go build ./... && go vet ./... && go test ./...`, and `gofmt -l cmd internal` must print nothing. `go test ./...` also runs the experiment's baseline Go packages under `docs/experiments/` (they pass; leave them). On a Windows CRLF checkout `gofmt -l .` lists those baseline files: check `cmd internal` only.
+- Golden files: after an intended change to token dumps, AST dumps or syntax diagnostics, run `go test ./internal/lexer ./internal/parser -update` and review the diff in `testdata/`. Every file in `examples/` must parse with zero errors (`TestExamplesParse`).
+- Fuzz: `go test ./internal/parser -run '^$' -fuzz FuzzParse -fuzztime 60s`; a failing input lands in `internal/parser/testdata/fuzz/` and is committed with the fix. Bench: `go test ./internal/parser -run '^$' -bench . -benchmem`.
+- `internal/help/topics/cheatsheet.md` is a copy of `docs/cheatsheet.md` (Go embed cannot reach `docs/`); copy it over when the cheat sheet changes (`TestCheatsheetInSync` fails otherwise).
+- New E-codes go in `internal/diag/codes_eNxx.go` (one file per range) and in `spec.md` section 13; see `docs/architecture.md`.

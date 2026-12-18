@@ -1,0 +1,26 @@
+module syntax
+  intent "Parser errors; each line has one, and the parser recovers after it"
+
+fn f(x:Int)->Int
+  intent "many errors"
+  let a=1<2<3
+  let b=x+
+  let c=f(match x
+    0->1
+    _->2)
+  let d=if x>0
+    1
+  let 5=x
+  f(x)=3
+  let e=[1,2
+  x
+
+type Broken
+  a Int
+
+fn g()
+  intent "still parsed after the errors above"
+  1
+
+example "no expect"
+  given a=1

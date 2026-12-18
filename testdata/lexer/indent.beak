@@ -1,0 +1,18 @@
+module indent
+  intent "Indentation edge cases"
+
+fn f(x:Int)->Int
+  intent "nested blocks and a dedent to several levels"
+
+  if x>0
+    for y in [1,
+      2]
+      -- a note between statements
+      while y>0
+        y=y-1
+  -- a note at the outer level
+  x
+    |>g
+    -- a note before a continuation
+    |>h(1)
+-- end-of-file note

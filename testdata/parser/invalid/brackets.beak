@@ -1,0 +1,11 @@
+module brackets
+  intent "An unclosed bracket stops at the next definition"
+
+fn f()->Int
+  intent "unclosed"
+  let xs=[1,2,(3
+  len(xs)
+
+fn g()->Int
+  intent "fine"
+  1]

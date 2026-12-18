@@ -1,0 +1,131 @@
+(file
+  (module constructs
+    (intent "Every construct of the grammar once, with synthetic data")
+    (needs db.read task))
+  (use shapes)
+  (type Box <T> (alias List<T>))
+  (type Pair <A,B>
+    (field left A)
+    (field right B))
+  (type Code (alias Str{len 3..8,re r"[A-Z0-9]+"}))
+  (type Score (alias Int{>=0,<=100}))
+  (type Ratio (alias Float{-1.5..1.5}))
+  (type Handler (alias Fn(Int,Str)->(Opt<Int>)!{db.read}))
+  (enum Light
+    (case Red)
+    (case Amber)
+    (case Green))
+  (enum Tree <T> block
+    (case Leaf)
+    (case Node (left Tree<T>) (value T) (right Tree<T>)))
+  (fn first <T>
+    (params (xs List<T>) (f Fn(T)->Bool))
+    (ret Opt<T>)
+    (intent "Type parameters and a function-typed parameter")
+    (body
+      (expr (|> (|> xs (filter f)) head))))
+  (fn _helper
+    (params (x Int))
+    (ret Int)
+    (body
+      (expr (+ (* (- 2) x) (- 9223372036854775808)))))
+  (fn classify
+    (params (n Int) (label Str))
+    (ret Str)
+    (intent "Literal patterns, guards, wildcards and an inline if")
+    (req (> (call len label) 0))
+    (ens (>= (call len result) 1))
+    (body
+      (expr
+        (match n label
+          (arm (0 _) -> "zero")
+          (arm (-1 "neg") -> "minus one")
+          (arm (k _ if (> k 100)) -> "big")
+          (arm (_ _) -> (if (== (% n 2) 0) "even" "odd"))))))
+  (fn walk
+    (params (t Tree<Int>))
+    (ret Int)
+    (intent "Block arms, nested match, qualified cases")
+    (body
+      (expr
+        (match t
+          (arm (Leaf) -> 0)
+          (arm ((Tree.Node l v r))
+            (let left (call walk l))
+            (expr (+ (+ left v) (call walk r))))))))
+  (fn loops
+    (params (xs List<Int>) (m Map<Str,Int>))
+    (ret Int)
+    (intent "var, while, for with two binders, break, continue, return")
+    (body
+      (var total 0)
+      (var i 0)
+      (while (< i (call len xs))
+        (assign i (+ i 1))
+        (expr
+          (if
+            (branch (== (call get xs 0) (Some 0))
+              (continue))
+            (branch (> i 10)
+              (break)))))
+      (for (k v) m
+        (assign total (+ total v)))
+      (let _ total)
+      (expr
+        (if
+          (branch (< total 0)
+            (return 0))))
+      (let grade
+        (if
+          (branch (> total 50)
+            (expr "high"))
+          (branch (> total 10)
+            (expr "mid"))
+          (else
+            (expr "low"))))
+      (expr total)))
+  (fn values
+    (params)
+    (ret Unit)
+    (effects !{task,db.read})
+    (intent "Literals, records, maps, lambdas, pipes and tasks")
+    (body
+      (let nums (list 1_000 0x1F 0xFFn 123n 1.5 2.5e-3 12.50d 5d))
+      (let empty Map<Str,Int> (map))
+      (let typed Map<Str,Int> (map (: "a" 1)))
+      (let rec (record Pair (left 1) (right "x")))
+      (let short (record Pair (left 1) (right)))
+      (let shape (record shapes.Circle (radius 2)))
+      (let state shapes.State.Open)
+      (let all Light.all)
+      (let lit (str "code " {(. rec left)} " of {x} is " {(+ (call f 1 2) 3)}))
+      (let raw (str raw "^\\d+$"))
+      (let first (=> () 1))
+      (let one (=> (a) (+ a 1)))
+      (let two (=> (a _) a))
+      (let check (|> (|> (|> nums (map (=> x (* x 2)))) json.encode ?) (filter (.ok.flag))))
+      (let is_red (or (and (is Light.Red Light.Red) (not (paren (in 1 (list 1 2))))) false))
+      (let t (spawn (call work 1)))
+      (let ch Chan<Int> (call chan 0))
+      (select
+        (recv v ch -> (call log v))
+        (else
+          (expr (call log ()))))
+      (let r (match (call get m "a") | ((Some v) if (> v 0) -> v) | ((Some _) -> 0) | (None -> (- 1))))
+      (note-after "-- a note at the end of the block")))
+  (example "a table and a block value"
+    (given rows
+      (table Pair (left right)
+        (row 1 "a")
+        (row 2 "b")))
+    (given n Int
+      (if
+        (branch true
+          (expr 1))
+        (else
+          (expr 2))))
+    (expect (== (call len rows) 2))
+    (expect (== (call classify 0 "x") "zero")))
+  (spec "classify never returns an empty string"
+    (forall (n Int) (label Str{len>=1}))
+    (expect (> (call len (call classify n label)) 0))))

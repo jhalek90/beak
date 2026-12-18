@@ -1,0 +1,6 @@
+Beak tasks and channels
+
+`spawn f(x)` starts a task and gives Task<T>; `wait(t)` gives its value. `chan(cap)` makes a
+Chan<T>; `send`, `recv` (gives Opt<T>), `close`, and `for x in ch` receive until close.
+`select` waits for the first ready `x=recv(ch)->...` arm; `else->...` runs when none is ready.
+All of these need the `task` effect. See spec.md section 9 and docs/grammar.md section 4.6.

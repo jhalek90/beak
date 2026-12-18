@@ -1,0 +1,32 @@
+-- note before the module
+module notes
+  intent "Notes attach to the next node and are never dropped"
+
+-- note before a type
+type Item
+  -- note before a field
+  name:Str
+  qty:Int -- trailing note on a field
+
+enum Kind
+  -- note before a case
+  |Small
+  |Large(size:Int)
+
+fn total(items:List<Item>)->Int
+  intent "Sum quantities"
+  -- note before a statement
+  let qs=items
+    -- note inside a continuation
+    |>map(.qty)
+  sum(qs) -- trailing note on the last statement
+  -- note after the last statement
+
+example "two items"
+  -- note before a given
+  given xs=Item[name,qty]
+    -- note before a row
+    "a",1
+    "b",2
+  expect total(xs)==3
+-- note at the end of the file

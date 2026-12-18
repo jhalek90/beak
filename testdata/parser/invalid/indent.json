@@ -1,0 +1,3 @@
+{"code":"E103","file":"indent.beak","at":"6:4","msg":"indentation of 3 spaces where 4 was expected (blocks indent by exactly 2)"}
+{"code":"E103","file":"indent.beak","at":"8:5","msg":"unexpected indentation","expected":"a statement","got":"an indented block"}
+{"code":"E103","file":"indent.beak","at":"9:2","msg":"dedent to 1 spaces does not match any enclosing block"}

@@ -1,0 +1,3 @@
+fn missing_header()->Int
+  intent "the module header is missing"
+  1

@@ -1,6 +1,7 @@
 # Beak specification (v0.2)
 
-Beak is a design-stage project: there is no compiler yet. This document is the source of truth for
+Beak is a design-stage project. The toolchain so far is a syntax checker (milestone M1a: lexer,
+parser, `beak check` for syntax only, `beak explain`, `beak help`). This document is the source of truth for
 the language and the toolchain. The repo is public: the spec, examples and benchmarks use synthetic
 data and invented names only.
 
@@ -416,7 +417,9 @@ Status: proposed (the catalog is open). Small on purpose; no `use` needed.
 
 ## 12. Toolchain commands
 
-Status: decided (the command list, plus `beak merge` by D10); flags proposed.
+Status: decided (the command list, plus `beak merge` by D10); flags proposed. Implemented so far
+(M1a): `beak check` (syntax only, with `--json` and `--dump-ast`), `beak explain`, `beak help` and
+`beak --version`; the other commands exit with code 2 and say they are not implemented yet.
 
 One binary, `beak`. Diagnostics go to standard output, one per line: compact text by default
 (`E301 src/ingest.beak:21:7 #1k effect db.write used but not declared`), or JSON lines with
@@ -450,7 +453,9 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 
 ## 13. Errors as data
 
-Status: proposed (P4 is decided).
+Status: proposed (P4 is decided). Implemented (M1a): the diagnostic format, the text and `--json`
+forms, and all E1xx codes; `beak explain` knows every code below and says which milestone will
+check it.
 
 Each diagnostic is one JSON object (with `--json`, one per line):
 
@@ -605,7 +610,10 @@ Status: proposed.
 - **M0** (done): repo basics, syntax experiment (`docs/experiments/syntax/`), decisions D1 to D10,
   this spec v0.2, the grammar, the cheat sheet and the examples.
 - **M1**: in Go: lexer, parser, AST, canonical formatter (`beak fmt`), id sidecar (`beak show --ids`,
-  `beak sync`). Done when every file in `examples/` parses and formats to itself.
+  `beak sync`). Done when every file in `examples/` parses and formats to itself. Split in two:
+  **M1a** (done): lexer, parser, AST with a stable dump, structured syntax errors (E1xx),
+  `beak check` (syntax only), `beak explain`, `beak help`; every example parses with zero errors.
+  **M1b**: canonical formatter, id sidecar, `beak fmt`, `beak show`, `beak sync`.
 - **M2**: name resolution, type checker (refinements, exhaustiveness), effects, contract rules,
   errors as data, `beak check`, `beak explain`.
 - **M3**: IR, reference interpreter, `beak test` (examples, specs, fakes, seeded scheduler), first
@@ -629,3 +637,25 @@ written into the sections above. Still open:
 4. **Table validation.** Tables (D10) are adopted; a cheat-sheet guess test on them is still worth
    running before v1 is frozen.
 5. **Prelude catalog.** The function list in section 11 is a starting point, not a closed list.
+
+Found while building the M1a parser (2026-12-17). The parser implements the simplest behavior
+described here until the owner decides:
+
+6. **Inline `if`/`match` at the start of a statement.** Grammar section 4.3 says a statement that
+   starts with `if` or `match` is the block form. The parser also accepts the inline forms there
+   (`if c then a else b` or `match x|A->1|B->2` as a whole statement, typically a function's last
+   line), as an expression statement. Proposed: keep accepting them; the formatter keeps them inline.
+7. **Unit of the column in `at`.** Columns are 1-based and count Unicode characters (code points),
+   not bytes or UTF-16 units. Only strings and notes can hold non-ASCII text, so this matters
+   rarely; editors using UTF-16 positions must convert.
+8. **`expected` may be a description.** Spec section 13 says `expected` and `got` are Beak text. When
+   no single token fits, the parser puts a short description there (`an expression`,
+   `end of line`, `a definition (type, enum, fn, example or spec)`).
+9. **Nesting limit.** Expressions, types, patterns and blocks nested more than 500 levels deep stop
+   the parse with `E107` (this keeps hostile input from overflowing the stack). Proposed: keep
+   500 as a toolchain limit, not a language rule.
+10. **Raw block whose closing `"""` follows text on the same line** (`r"""[1,2]"""`). Grammar
+    section 2.3 defines the dedent rule only for a closing line holding nothing but spaces. Such a
+    string is taken as written, with no dedent (only a newline right after the opening is dropped).
+11. **Name spelling errors.** A lower-case name containing an upper-case letter (`fooBar`) and an
+    UpperCase name containing `_` are reported as `E107`; no separate code exists.

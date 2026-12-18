@@ -1,0 +1,31 @@
+2:1 "module"
+  note 1:1 "-- leading note"
+2:8 LOWER notes
+2:13 NEWLINE
+3:3 INDENT
+3:3 "intent"
+  note 3:42 "-- trailing note on the intent line"
+3:10 STRING "Notes attach to the next node"
+3:77 NEWLINE
+4:3 "needs"
+4:9 LOWER none
+4:13 NEWLINE
+8:1 DEDENT
+8:1 "fn"
+  note 6:1 "-- two notes"
+  note 7:1 "-- before the function"
+8:4 LOWER f
+8:5 "("
+8:6 ")"
+8:7 "->"
+8:9 UPPER Int
+8:12 NEWLINE
+9:3 INDENT
+9:3 "intent"
+9:10 STRING "f"
+9:13 NEWLINE
+10:3 INT 1
+10:4 NEWLINE
+12:1 DEDENT
+  note after 11:3 "-- note at the end of the block"
+12:1 EOF

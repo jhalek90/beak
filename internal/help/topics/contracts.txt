@@ -1,0 +1,5 @@
+Beak contracts
+
+After `intent`, a function may have `req cond` lines (preconditions) and then `ens cond` lines
+(postconditions; `result` is the return value). Contracts may call only pure functions.
+Refinement types are contracts on values. Checks arrive in M2 and M3. See spec.md section 10.
