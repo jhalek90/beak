@@ -19,7 +19,7 @@ import (
 )
 
 // Version is the toolchain version.
-const Version = "0.0.0-m2a"
+const Version = "0.0.0-m3"
 
 // Exit codes (spec.md section 12).
 const (
@@ -57,7 +57,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return syncCmd(args[1:], stdout, stderr)
 	case "edit":
 		return editCmd(args[1:], stdout, stderr, os.Stdin)
-	case "new", "test", "build", "bench", "merge":
+	case "test":
+		return testCmd(args[1:], stdout, stderr)
+	case "run":
+		return runCmd(args[1:], stdout, stderr)
+	case "new", "build", "bench", "merge":
 		fmt.Fprintf(stderr, "beak %s is not implemented yet (see spec.md section 18 for the milestones)\n", args[0])
 		return exitUsage
 	}
@@ -73,6 +77,8 @@ const usage = `Usage: beak COMMAND [ARGS]
   show PATH --effects [--json]            print each function's effects and the module's
   sync [PATH...] [--json]                 re-attach ids after text edits; update .beak/ids
   edit [FILE|-]                           apply a JSON batch of edits by node id
+  test [PATH...] [--json] [--filter T]    run examples and specs on the reference interpreter
+  run FILE FUNCTION [ARG...]              call one function and print its result
   explain CODE                            explain a diagnostic code
   help [TOPIC]                            help pages
   --version                               print the version
