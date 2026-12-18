@@ -58,3 +58,4 @@ Legitimate hits (for example this list, or the word "vendor" in a rule) are fine
 - Sidecars and `beak sync`/`show --ids`/`edit` need a `beak.toml` at or above the file; `examples/` has none, so it has no sidecars. To try ids on the examples, copy them into a temporary project (a dir with `beak.toml` and `src/`).
 - `internal/help/topics/cheatsheet.md` is a copy of `docs/cheatsheet.md` (Go embed cannot reach `docs/`); copy it over when the cheat sheet changes (`TestCheatsheetInSync` fails otherwise).
 - New E-codes go in `internal/diag/codes_eNxx.go` (one file per range) and in `spec.md` section 13; see `docs/architecture.md`.
+- Names experiment (`docs/experiments/names/REPORT.md`): Beak's type, keyword and prelude names are already 1 token (o200k/cl100k), so shortening (`Tcn`, `Fl`) saves nothing; only `Str` (2 tokens in `:Str`) beats its longer form `String`. Re-measure with `docs/experiments/names/tools/measure_names.py` before renaming for tokens.
