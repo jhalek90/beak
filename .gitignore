@@ -30,3 +30,6 @@ desktop.ini
 # Secrets
 .env
 .env.*
+
+# Go test and fuzz caches (testdata/fuzz/ corpus entries are committed on purpose)
+*.prof

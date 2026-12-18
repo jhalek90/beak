@@ -1,0 +1,43 @@
+package diag
+
+// E1xx: syntax and lexing. All of these are checked by `beak check` since M1a.
+func init() {
+	register(
+		Info{Code: "E101", Title: "tab character", Checked: "M1a",
+			Explain: "Tabs are not allowed outside string literals. Indent with 2 spaces per level.",
+			Wrong:   "fn f()->Int\n\tintent \"one\"\n\t1",
+			Right:   "fn f()->Int\n  intent \"one\"\n  1"},
+		Info{Code: "E102", Title: "'#' in source text", Checked: "M1a",
+			Explain: "'#' marks node ids only in the edit view (beak show --ids). Canonical .beak text has no ids and no '#'. Delete the ' #id' suffix; notes start with '--'.",
+			Wrong:   "let x=1 #k2",
+			Right:   "let x=1"},
+		Info{Code: "E103", Title: "bad indentation", Checked: "M1a",
+			Explain: "Indentation is a multiple of 2 spaces. A block is exactly 2 deeper than its header, a dedent must land on an enclosing level, and a '|>' continuation line must be deeper than the line it continues.",
+			Wrong:   "fn f()->Int\n   intent \"three spaces\"\n   1",
+			Right:   "fn f()->Int\n  intent \"two spaces\"\n  1"},
+		Info{Code: "E104", Title: "bad number literal", Checked: "M1a",
+			Explain: "A number is malformed ('1.', '1_', '0x', '1e') or an Int does not fit in 64 bits. Put digits on both sides of '.', use '_' only between digits, and write big values with the 'n' suffix (Big).",
+			Wrong:   "let big=99999999999999999999",
+			Right:   "let big=99999999999999999999n"},
+		Info{Code: "E105", Title: "bad string or interpolation", Checked: "M1a",
+			Explain: "A string is unterminated, has an unknown escape, a lone '}' or a bad '{expr}' part, or interpolates where only a plain string is allowed (intent, literal patterns, refinements). Literal braces are '{{' and '}}'; strings inside '{...}' are not allowed.",
+			Wrong:   "let s=\"total: {n} }\"",
+			Right:   "let s=\"total: {n} }}\""},
+		Info{Code: "E106", Title: "chained comparison", Checked: "M1a",
+			Explain: "Comparisons do not chain: 'a<b<c' is not allowed. Join two comparisons with 'and'.",
+			Wrong:   "if 0<x<10",
+			Right:   "if 0<x and x<10"},
+		Info{Code: "E107", Title: "unexpected token", Checked: "M1a",
+			Explain: "The parser found a token where the grammar allows something else; 'expected' lists what fits there. A lone '!' is this error too: negation is 'not'.",
+			Wrong:   "if !done",
+			Right:   "if not done"},
+		Info{Code: "E108", Title: "unclosed or mismatched bracket", Checked: "M1a",
+			Explain: "A '(', '[' or '{' is not closed before the end of the file, or a closing bracket does not match the open one. Brackets join lines, so an unclosed one swallows the rest of the file.",
+			Wrong:   "let xs=[1,2,3",
+			Right:   "let xs=[1,2,3]"},
+		Info{Code: "E109", Title: "line-ending expression not at the end of its line", Checked: "M1a",
+			Explain: "A block 'if', a block 'match' and a table end with an indented block, so they must be the last thing on their line and cannot sit inside brackets. Use the inline forms ('if c then a else b', 'match x|A->1|B->2') or bind the value with 'let' first.",
+			Wrong:   "let y=f(match x\n  A->1\n  B->2)",
+			Right:   "let y=f(match x|A->1|B->2)"},
+	)
+}
