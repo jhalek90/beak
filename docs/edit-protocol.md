@@ -60,7 +60,11 @@ One JSON object:
   - `E502` unknown id.
   - `E505` the sidecar is missing or corrupt.
   - `E506` two ops touch overlapping lines (one op per node; a node and a node inside it count as
-    overlapping), or the op does not fit the node (the module header cannot be deleted).
+    overlapping), or the op does not fit the node: the module header cannot be deleted, and an
+    inline node (a case of a one-line enum, an arm of an inline match) cannot be the target of an
+    op, since ops work on whole lines; the message names the node its line belongs to, replace
+    that one. Untouched inline nodes keep their ids, and inside a replaced line an inline node
+    whose text is unchanged keeps its id too.
   - `E504` the file does not parse after the edit, or did not parse before it.
 - **Order.** Inserts at the same place keep the batch order. An `insert_before` and a `replace` of
   the same node both apply.

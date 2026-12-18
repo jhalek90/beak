@@ -29,6 +29,18 @@ type Node struct {
 	Last   int      // last line in the canonical text
 	FP     string   // fingerprint: 4 hex digits of the SHA-256 of the first line, trimmed
 	ID     string   // the id, once assigned
+	// Inline marks a node that shares its line with others (a case of a one-line enum, an arm of
+	// an inline match); its fingerprint is taken over its own text.
+	Inline bool
+}
+
+// LineNode gives the nearest node, the node itself or an ancestor, that starts its own line:
+// the node an edit of an inline node has to go through.
+func LineNode(n *Node, all []*Node) *Node {
+	for n.Inline && n.Parent >= 0 {
+		n = all[n.Parent]
+	}
+	return n
 }
 
 // PathString gives the dotted path, "1.0.3".
@@ -98,6 +110,18 @@ func (c *collector) add(n ast.Node, kind, name string, first, last int, children
 	}
 }
 
+// inline adds a node that shares its line with others.
+func (c *collector) inline(n ast.Node, kind, name string, children func()) {
+	in, ok := c.res.Inline[n]
+	if !ok {
+		in = format.Inline{Range: format.Range{First: -1, Last: -1}}
+	}
+	i := len(c.nodes)
+	c.add(n, kind, name, in.First, in.Last, children)
+	c.nodes[i].Inline = true
+	c.nodes[i].FP = Fingerprint(in.Text)
+}
+
 func (c *collector) node(n ast.Node, kind, name string, children func()) {
 	rg, ok := c.res.Lines[n]
 	if !ok {
@@ -129,9 +153,11 @@ func (c *collector) decl(d ast.Decl) {
 		})
 	case *ast.EnumDecl:
 		c.node(d, "enum", d.Name, func() {
-			if format.EnumBlock(d) {
-				for _, cs := range d.Cases {
+			for _, cs := range d.Cases {
+				if format.EnumBlock(d) {
 					c.node(cs, "case", cs.Name, nil)
+				} else {
+					c.inline(cs, "case", cs.Name, nil)
 				}
 			}
 		})
@@ -316,8 +342,10 @@ func (c *collector) expr(x ast.Expr) {
 		c.exprs(x.Subjects)
 		for _, a := range x.Arms {
 			if x.Inline {
-				c.expr(a.Guard)
-				c.expr(a.Value)
+				c.inline(a, "arm", "", func() {
+					c.expr(a.Guard)
+					c.expr(a.Value)
+				})
 				continue
 			}
 			c.node(a, "arm", "", func() {

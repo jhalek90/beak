@@ -382,3 +382,89 @@ func FuzzSync(f *testing.F) {
 		}
 	})
 }
+
+const inlineSrc = `module paint
+  intent "Synthetic module for inline ids"
+
+enum Color=Red|Green|Blue
+
+fn code(c:Color)->Int
+  intent "Number a color"
+  let n=match c|Red->1|Green->2|Blue->3
+  n
+`
+
+// inlineIDs gives the id of every node by "kind text": an inline node's own text, or the first
+// line of any other node (so a block arm "Red->1" and an inline arm "Red->1" share a key).
+func inlineIDs(nodes []*Node, r *format.Result) map[string]string {
+	lines := strings.Split(r.Text, "\n")
+	m := map[string]string{}
+	for _, n := range nodes {
+		text := strings.TrimSpace(lines[n.First])
+		if n.Inline {
+			text = r.Inline[n.AST].Text
+		}
+		m[n.Kind+" "+text] = n.ID
+	}
+	return m
+}
+
+func TestInlineNodes(t *testing.T) {
+	nodes, r := build(t, inlineSrc)
+	s, _ := Reconcile(nil, nodes, Sum(r.Text))
+	var got []string
+	for _, n := range nodes {
+		got = append(got, n.ID+" "+n.PathString()+" "+n.Kind)
+		if n.Inline != (n.Kind == "case" || n.Kind == "arm") {
+			t.Errorf("#%s %s: inline is %v", n.ID, n.Kind, n.Inline)
+		}
+	}
+	want := "1 0 module|2 1 enum|3 1.0 case|4 1.1 case|5 1.2 case|6 2 fn|7 2.0 let|8 2.0.0 arm|9 2.0.1 arm|a 2.0.2 arm|b 2.1 expr"
+	if strings.Join(got, "|") != want {
+		t.Errorf("nodes:\n%s\nwant\n%s", strings.Join(got, "|"), want)
+	}
+	// an inline node's fingerprint is that of its own text as it stands in the block form
+	for _, c := range []struct{ id, text string }{{"3", "|Red"}, {"5", "|Blue"}, {"8", "Red->1"}, {"a", "Blue->3"}} {
+		for _, n := range nodes {
+			if n.ID == c.id && n.FP != Fingerprint(c.text) {
+				t.Errorf("#%s: fingerprint %s, want that of %q", c.id, n.FP, c.text)
+			}
+		}
+	}
+	v := EditView("src/paint.beak", s.Sum, r, nodes)
+	for _, line := range []string{"enum Color=Red|Green|Blue #2 #3 #4 #5\n", "  let n=match c|Red->1|Green->2|Blue->3 #7 #8 #9 #a\n"} {
+		if !strings.Contains(v, line) {
+			t.Errorf("edit view lacks %q:\n%s", line, v)
+		}
+	}
+	one, ok := NodeView("src/paint.beak", s.Sum, r, nodes, "9")
+	if !ok || !strings.HasSuffix(one, "  let n=match c|Red->1|Green->2|Blue->3 #7 #8 #9 #a\n") {
+		t.Errorf("node view of an arm:\n%s", one)
+	}
+}
+
+func TestSyncInlineNodes(t *testing.T) {
+	nodes, r := build(t, inlineSrc)
+	old, _ := Reconcile(nil, nodes, Sum(r.Text))
+	before := inlineIDs(nodes, r)
+	check := func(name, edited string, keep []string, fresh int) {
+		t.Helper()
+		nodes, r := build(t, edited)
+		_, rep := Reconcile(old, nodes, Sum(r.Text))
+		after := inlineIDs(nodes, r)
+		for _, k := range keep {
+			if before[k] == "" || after[k] != before[k] {
+				t.Errorf("%s: %q id %q became %q", name, k, before[k], after[k])
+			}
+		}
+		if len(rep.New) != fresh || len(rep.Lost) != 0 {
+			t.Errorf("%s: %d new %d lost, want %d new", name, len(rep.New), len(rep.Lost), fresh)
+		}
+	}
+	all := []string{"case |Red", "case |Green", "case |Blue", "arm Red->1", "arm Green->2", "arm Blue->3"}
+	check("add a case", strings.Replace(inlineSrc, "Red|Green", "Red|Yellow|Green", 1), all, 1)
+	check("reorder", strings.Replace(strings.Replace(inlineSrc, "=Red|Green|Blue", "=Blue|Red|Green", 1),
+		"|Red->1|Green->2|Blue->3", "|Blue->3|Red->1|Green->2", 1), all, 0)
+	check("inline match to block", strings.Replace(inlineSrc, "  let n=match c|Red->1|Green->2|Blue->3\n",
+		"  let n=match c\n    Red->1\n    Green->2\n    Blue->3\n", 1), all, 0)
+}

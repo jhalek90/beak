@@ -205,3 +205,60 @@ func TestParseBatch(t *testing.T) {
 		}
 	}
 }
+
+// TestInlineNodes: an op on an inline node (a case of a one-line enum, an arm of an inline match)
+// is refused and names the node of its line; editing that line keeps the arms' ids.
+func TestInlineNodes(t *testing.T) {
+	src := "module paint\n  intent \"x\"\n\nenum Color=Red|Green\n\nfn code(c:Color)->Int\n  intent \"y\"\n  let n=match c|Red->1|Green->2\n  n\n"
+	r, f, dl := format.Source("paint.beak", src)
+	if r == nil {
+		t.Fatal(dl.Items[0].Text())
+	}
+	nodes := ids.Collect(f, r)
+	sc, _ := ids.Reconcile(nil, nodes, ids.Sum(r.Text))
+	byText := func(r *format.Result, nodes []*ids.Node) map[string]string {
+		m := map[string]string{}
+		for _, n := range nodes {
+			if n.Inline {
+				m[r.Inline[n.AST].Text] = n.ID
+			}
+		}
+		return m
+	}
+	before := byText(r, nodes)
+	_, d := Apply("src/paint.beak", r.Text, sc, &Batch{File: "src/paint.beak", Sum: sc.Sum, Ops: []Op{{Op: "delete", ID: before["Red->1"]}}})
+	if d == nil || d.Code != "E506" || !strings.Contains(d.Msg, "#6") {
+		t.Errorf("op on an inline arm: %v", d)
+	}
+	res, d := Apply("src/paint.beak", r.Text, sc, &Batch{File: "src/paint.beak", Sum: sc.Sum,
+		Ops: []Op{{Op: "replace", ID: "6", Text: "let n=match c|Red->10|Green->2"}, {Op: "insert_after", ID: "1", Text: "use util"}}})
+	if d != nil {
+		t.Fatal(d.Text())
+	}
+	r2, f2, _ := format.Source("paint.beak", res.Text)
+	nodes2 := ids.Collect(f2, r2)
+	if err := ids.Attach(res.Sidecar, nodes2); err != nil {
+		t.Fatal(err)
+	}
+	after := byText(r2, nodes2)
+	for _, k := range []string{"|Red", "|Green", "Green->2"} {
+		if after[k] != before[k] {
+			t.Errorf("%q: id %q became %q", k, before[k], after[k])
+		}
+	}
+	if after["Red->10"] == "" || after["Red->10"] == before["Red->1"] {
+		t.Errorf("changed arm: id %q (was %q)", after["Red->10"], before["Red->1"])
+	}
+}
+
+// TestReplaceChangedThenUnchanged: in a replace, a changed inner node does not stop the
+// unchanged nodes after it from keeping their ids.
+func TestReplaceChangedThenUnchanged(t *testing.T) {
+	src, sc, before := setup(t)
+	text := "fn total(qs:List<Int>)->Int\n  intent \"Sum\"\n  let n=qs|>sum|>abs\n  n\n"
+	res, after := apply(t, src, sc, Op{Op: "replace", ID: before["fn total(qs:List<Int>)->Int"], Text: text})
+	sameIDs(t, before, after, "fn total(qs:List<Int>)->Int", "n")
+	if len(res.NewIDs["0"]) != 1 || res.NewIDs["0"][0] != after["let n=qs|>sum|>abs"] {
+		t.Errorf("new %v", res.NewIDs)
+	}
+}

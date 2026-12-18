@@ -122,6 +122,10 @@ func Apply(file, src string, sc *ids.Sidecar, b *Batch) (*Result, *diag.Diagnost
 		if n == nil {
 			return reject("E502", op.ID, "op "+strconv.Itoa(i)+": unknown id #"+op.ID)
 		}
+		if n.Inline {
+			ln := ids.LineNode(n, nodes)
+			return reject("E506", op.ID, "op "+strconv.Itoa(i)+": #"+op.ID+" is an inline "+n.Kind+" (it shares a line); ops work on whole lines, so replace its line's node #"+ln.ID)
+		}
 		before, after := noteLines(n)
 		ind := indentOf(lines[n.First])
 		text := reindent(op.Text, ind)
@@ -183,13 +187,14 @@ func Apply(file, src string, sc *ids.Sidecar, b *Batch) (*Result, *diag.Diagnost
 	res2 := format.File(tree2)
 	nodes2 := ids.Collect(tree2, res2)
 
-	// ids: a node whose first line is an untouched base line keeps the id of the base node there;
+	// ids: a node whose first line is an untouched base line keeps the id of a base node there
+	// with the same kind (and the same fingerprint, for the inline nodes that share a line);
 	// in a replace, the first new node takes the replaced node's id when the kind fits, and the
-	// other new nodes take ids of the replaced subtree's nodes with the same kind and first line,
+	// other new nodes take ids of the replaced subtree's nodes with the same kind and fingerprint,
 	// in order
-	baseAt := map[int]*ids.Node{}
+	baseAt := map[int][]*ids.Node{}
 	for _, n := range nodes {
-		baseAt[n.First] = n
+		baseAt[n.First] = append(baseAt[n.First], n)
 	}
 	replaced := map[int]*ids.Node{}
 	for _, s := range splices {
@@ -205,9 +210,12 @@ func Apply(file, src string, sc *ids.Sidecar, b *Batch) (*Result, *diag.Diagnost
 			continue
 		}
 		if o := origin[line]; o >= 0 {
-			if bn := baseAt[o]; bn != nil && bn.Kind == n.Kind && !used[bn.ID] {
-				n.ID = bn.ID
-				used[n.ID] = true
+			for _, bn := range baseAt[o] {
+				if bn.Kind == n.Kind && bn.Inline == n.Inline && (!n.Inline || bn.FP == n.FP) && !used[bn.ID] {
+					n.ID = bn.ID
+					used[n.ID] = true
+					break
+				}
 			}
 			continue
 		}
@@ -228,12 +236,14 @@ func Apply(file, src string, sc *ids.Sidecar, b *Batch) (*Result, *diag.Diagnost
 			if n.ID != "" {
 				continue
 			}
-			for ; k < len(subtree); k++ {
-				c := subtree[k]
+			// a new node with no match leaves the cursor where it was, so the nodes after it can
+			// still match
+			for j := k; j < len(subtree); j++ {
+				c := subtree[j]
 				if !used[c.ID] && c.Kind == n.Kind && c.FP == n.FP {
 					n.ID = c.ID
 					used[c.ID] = true
-					k++
+					k = j + 1
 					break
 				}
 			}
