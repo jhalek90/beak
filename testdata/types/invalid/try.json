@@ -1,0 +1,5 @@
+{"code":"E212","file":"invalid/try.beak","at":"#9","msg":"? on Opt<Int> needs a function returning Opt, but this one returns Result<Int,Str>","expected":"Opt<...>","got":"Result<Int,Str>"}
+{"code":"E212","file":"invalid/try.beak","at":"#c","msg":"? passes on the error type Str, but the function's error type is Int","expected":"Int","got":"Str"}
+{"code":"E202","file":"invalid/try.beak","at":"#f","msg":"? needs an Opt or a Result, got Int","expected":"Opt or Result","got":"Int"}
+{"code":"E212","file":"invalid/try.beak","at":"#h","msg":"? cannot be used in a lambda: it returns from the enclosing function"}
+{"code":"E212","file":"invalid/try.beak","at":"#j","msg":"? cannot be used in an example or spec: it returns from the enclosing function"}

@@ -1,0 +1,25 @@
+module lambdas
+  intent "Lambdas, spawn, argument counts"
+  needs task
+
+fn _work(n:Int)->Int
+  n
+
+fn _capture(xs:List<Int>)->List<Int>
+  var k=1
+  k=k+1
+  xs|>map(x=>x+k)
+
+fn _spawn()->Int!{task}
+  var n=1
+  n=2
+  wait(spawn _work(n))
+
+fn _arity(m:Map<Str,Int>)->Map<Str,Int>
+  m|>map(v=>v+1)
+
+fn _count()->Int
+  _work(1,2)
+
+fn _prelude(xs:List<Int>)->Int
+  len(xs,1)

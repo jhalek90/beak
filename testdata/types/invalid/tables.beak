@@ -1,0 +1,32 @@
+module tables
+  intent "Positional record tables"
+  needs none
+
+type Row
+  key:Str
+  n:Int
+
+fn _rows()->List<Row>
+  Row[key,n]
+    "a",1
+
+example "header must name every field"
+  given rows=Row[key]
+    "a"
+  expect len(rows)==1
+
+example "row width"
+  given rows=Row[key,n]
+    "a",1,2
+    "b"
+  expect len(rows)==2
+
+example "unknown column"
+  given rows=Row[key,m]
+    "a",1
+  expect len(rows)==1
+
+example "row types"
+  given rows=Row[key,n]
+    1,"a"
+  expect len(rows)==1

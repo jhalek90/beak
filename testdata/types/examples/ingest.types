@@ -1,0 +1,19 @@
+module ingest
+type Reading {key:Str{len 1..64},sensor:Str{len>=1},value:Float,at:Int{>=0}}
+type Tally {written:Int{>=0},skipped:Int{>=0},rejected:Int{>=0}}
+fn store_all(rows:List<Reading>,now:Int{>=0})->Result<Tally,Str>!{db.read,db.write}
+  var written:Int
+  var skipped:Int
+  var rejected:Int
+  for r:Reading
+fn handle(request:Request)->Response!{db.read,db.write,clock}
+  let parsed:Result<List<Reading>,Str>
+example "new keys are written, known keys skipped"
+  given body:Str
+example "readings from the future are rejected"
+  given body:Str
+example "wrong method and bad JSON"
+check 31:12 Int{>=0}
+check 31:20 Int{>=0}
+check 31:28 Int{>=0}
+check 41:28 Int{>=0}

@@ -1,0 +1,19 @@
+module flow
+enum Light Red|Amber|Green
+type Job {id:Int,name:Str}
+fn next(l:Light)->Light
+fn parse_all(xs:List<Str>)->Result<List<Int>,Str>
+  var out:List<Int>
+  for x:Str
+  let n:Int
+fn label(n:Int,ok:Bool)->Str
+fn by_name(jobs:List<Job>)->Map<Str,List<Job>>
+fn total(m:Map<Str,Int>)->Int
+  var t:Int
+  for v:Int
+fn run(jobs:List<Job>)->List<Int>!{task}
+  let tasks:List<Task<Int>>
+fn work(j:Job)->Int!{task}
+fn drain(ch:Chan<Int>)->Opt<Int>!{task}
+example "lights cycle"
+  given l:Light

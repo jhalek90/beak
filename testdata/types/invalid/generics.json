@@ -1,0 +1,10 @@
+{"code":"E202","file":"invalid/generics.beak","at":"#a","msg":"type mismatch: expected Int, got Str","expected":"Int","got":"Str"}
+{"code":"E209","file":"invalid/generics.beak","at":"#b","msg":"Page takes 1 type argument(s), got 0","expected":"1 type argument(s)","got":"0"}
+{"code":"E209","file":"invalid/generics.beak","at":"#d","msg":"Page takes 1 type argument(s), got 2","expected":"1 type argument(s)","got":"2"}
+{"code":"E208","file":"invalid/generics.beak","at":"#g","msg":"the type of xs cannot be inferred (List<_>); give it with a typed let","expected":"let xs:<type>=...","got":"List<_>"}
+{"code":"W221","file":"invalid/generics.beak","at":"#g","msg":"let xs is never used (name it _ to discard on purpose)","got":"xs"}
+{"code":"W221","file":"invalid/generics.beak","at":"#j","msg":"let f is never used (name it _ to discard on purpose)","got":"f"}
+{"code":"E208","file":"invalid/generics.beak","at":"#j","msg":"the type of .size's value is not known here; write a lambda with a known type","expected":"x=>x.size"}
+{"code":"E202","file":"invalid/generics.beak","at":"#m","msg":"type mismatch: expected List<Int>, got List<Str>","expected":"List<Int>","got":"List<Str>"}
+{"code":"E218","file":"invalid/generics.beak","at":"#o","msg":"T has no order, so < is not defined on it","expected":"a number, Str, Bool or payload-free enum","got":"T"}
+{"code":"E202","file":"invalid/generics.beak","at":"#q","msg":"this needs a number type (Int Big Float Dec), got Str","expected":"a number type (Int Big Float Dec)","got":"Str"}

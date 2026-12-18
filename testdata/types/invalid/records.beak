@@ -1,0 +1,33 @@
+module records
+  intent "Record construction and field access"
+  needs none
+
+type Box
+  width:Int
+  height:Int
+
+enum Shape
+  |Square(side:Int)
+  |Rect(side:Int,other:Int)
+  |Dot
+
+fn _missing()->Box
+  Box{width:1}
+
+fn _unknown()->Box
+  Box{width:1,heigth:2}
+
+fn _twice()->Box
+  Box{width:1,width:2,height:3}
+
+fn _not_record()->Shape
+  Shape{side:1}
+
+fn _common(s:Shape)->Int
+  s.side
+
+fn _name(s:Shape)->Str
+  s.name
+
+fn _scalar(n:Int)->Int
+  n.size

@@ -1,0 +1,9 @@
+{"code":"E201","file":"invalid/names.beak","at":"#8","msg":"unknown name order (did you mean orders?)","expected":"orders","got":"order","fix":[{"op":"replace","id":"8","text":"let count=len(orders)"}],"sum":"34ca95f3"}
+{"code":"E201","file":"invalid/names.beak","at":"#9","msg":"unknown name missing","got":"missing"}
+{"code":"E201","file":"invalid/names.beak","at":"#a","msg":"unknown type Ordr (did you mean Order?)","expected":"Order","got":"Ordr","fix":[{"op":"replace","id":"a","text":"fn _kind(o:Order)->Str\n  o.key"}],"sum":"34ca95f3"}
+{"code":"W221","file":"invalid/names.beak","at":"#d","msg":"let y is never used (name it _ to discard on purpose)","got":"y"}
+{"code":"E207","file":"invalid/names.beak","at":"#e","msg":"y is already defined in this block; pick another name","got":"y"}
+{"code":"E207","file":"invalid/names.beak","at":"#g","msg":"duplicate function _again","got":"_again"}
+{"code":"E201","file":"invalid/names.beak","at":"#j","msg":"unknown name sume (did you mean sum?)","expected":"sum","got":"sume","fix":[{"op":"replace","id":"j","text":"sum(xs)"}],"sum":"34ca95f3"}
+{"code":"E206","file":"invalid/names.beak","at":"#l","msg":"Order has no field qtty (did you mean qty?)","expected":"qty","got":"qtty","fix":[{"op":"replace","id":"l","text":"o.qty"}],"sum":"34ca95f3"}
+{"code":"E201","file":"invalid/names.beak","at":"#n","msg":"module json has no function decod","expected":"decode encode","got":"json.decod"}

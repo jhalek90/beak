@@ -1,0 +1,44 @@
+module refine
+  intent "Refinement types: wrong base types and literals that violate them"
+  needs none
+
+type Bad=Int{len>=1}
+
+type Name=Str{>=3}
+
+type Half=Int{>=0.5}
+
+type Qty=Int{>=0}
+
+type Code=Str{len 3..3,re r"[A-Z]+"}
+
+type Item
+  code:Code
+  qty:Qty
+
+fn _take(q:Qty)->Qty
+  q
+
+fn _neg()->Qty
+  _take(-1)
+
+fn _folded()->Qty
+  _take(2-3)
+
+fn _field()->Item
+  Item{code:"ab",qty:1}
+
+fn _pattern()->Item
+  Item{code:"abc",qty:1}
+
+fn _ret()->Int{1..9}
+  10
+
+fn _list()->List<Qty>
+  [1,-2,3]
+
+fn _nonempty()->List<Int>{len>=1}
+  []
+
+fn _ok(n:Int)->Qty
+  _take(n)

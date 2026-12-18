@@ -1,0 +1,5 @@
+{"code":"E218","file":"invalid/equality.beak","at":"#7","msg":"Fn(Int)->Int has no equality (Fn, Chan and Task values cannot be compared)","got":"Fn(Int)->Int"}
+{"code":"E218","file":"invalid/equality.beak","at":"#9","msg":"Box has no order, so < is not defined on it","expected":"a number, Str, Bool or payload-free enum","got":"Box"}
+{"code":"E218","file":"invalid/equality.beak","at":"#a","msg":"map key type Box has no order","expected":"an ordered key type (Int Big Dec Str Bool or a payload-free enum)","got":"Box"}
+{"code":"E218","file":"invalid/equality.beak","at":"#d","msg":"map key type List<Int> has no order","expected":"an ordered key type","got":"List<Int>"}
+{"code":"E202","file":"invalid/equality.beak","at":"#g","msg":"both sides of == must have the same type: expected Int, got Str","expected":"Int","got":"Str"}

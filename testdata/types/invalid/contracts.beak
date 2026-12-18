@@ -1,0 +1,15 @@
+module contracts
+  intent "Contracts are Bool; result only in ens"
+  needs none
+
+fn _half(n:Int)->Int
+  req n
+  ens result*2<=n
+  n/2
+
+fn _result()->Int
+  result
+
+fn _opt(n:Int)->Opt<Int>
+  ens result>0
+  Some(n)

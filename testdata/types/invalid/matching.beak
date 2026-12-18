@@ -1,0 +1,54 @@
+module matching
+  intent "Exhaustiveness and unreachable arms"
+  needs none
+
+enum Step=Placed|Packed|Shipped|Delivered
+
+enum Msg
+  |Start(n:Int)
+  |Stop
+  |Pause(until:Opt<Int>)
+
+fn _label(s:Step)->Str
+  match s
+    Placed->"placed"
+    Packed->"packed"
+
+fn _log(s:Step)
+  match s
+    Placed->()
+
+fn _guarded(m:Msg)->Opt<Int>
+  match m
+    Start(n) if n>0->Some(n)
+    Stop->None
+    Pause(_)->None
+
+fn _nested(m:Msg)->Int
+  match m
+    Start(n)->n
+    Stop->0
+    Pause(Some(t))->t
+
+fn _pair(a:Bool,b:Bool)->Int
+  match a,b
+    true,true->1
+    false,_->2
+
+fn _unreachable(s:Step)->Int
+  match s
+    _->0
+    Placed->1
+
+fn _ints(n:Int)->Str
+  match n
+    0->"zero"
+    1->"one"
+
+fn _wrong(s:Step)->Int
+  match s
+    Start(n)->n
+    _->0
+
+fn _inline(o:Opt<Int>)->Int
+  match o|Some(v)->v

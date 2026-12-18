@@ -1,0 +1,6 @@
+{"code":"E205","file":"invalid/records.beak","at":"#c","msg":"Box is missing field(s) height","expected":"width,height","got":"height"}
+{"code":"E206","file":"invalid/records.beak","at":"#e","msg":"Box has no field heigth (did you mean height?)","expected":"height","got":"heigth","fix":[{"op":"replace","id":"e","text":"Box{width:1,height:2}"}],"sum":"66ff2429"}
+{"code":"E207","file":"invalid/records.beak","at":"#g","msg":"field width is given twice","got":"width"}
+{"code":"E202","file":"invalid/records.beak","at":"#i","msg":"Shape is not a record type","expected":"a record type","got":"Shape"}
+{"code":"E206","file":"invalid/records.beak","at":"#k","msg":"field side is not in every case of Shape with the same type","got":"side"}
+{"code":"E206","file":"invalid/records.beak","at":"#o","msg":"Int has no fields (.size)","got":"size"}

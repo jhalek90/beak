@@ -1,0 +1,17 @@
+module order_events
+enum Step Placed|Packed|Shipped|Delivered
+type Event {order:Str{len>=1},step:Step,at:Int{>=0}}
+enum Verdict Complete|Missing(steps:List<Step>)|Duplicates(steps:List<Step>)
+type Report {order:Str,verdict:Verdict,events:Int{>=1}}
+fn verdict(steps:List<Step>)->Verdict
+  let dups:List<Step>
+  let missing:List<Step>
+fn summarize(events:List<Event>)->List<Report>
+fn lines(reports:List<Report>)->List<Str>
+example "complete and missing"
+  given evs:List<Event>
+example "duplicates win"
+  given evs:List<Event>
+spec "every event is counted exactly once"
+  param evs:List<Event>
+check 38:77 Int{>=1}

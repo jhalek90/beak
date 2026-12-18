@@ -1,0 +1,6 @@
+{"code":"E213","file":"invalid/enums.beak","at":"#f","msg":"case name Ok is ambiguous: qualify it as Signal.Ok or Result.Ok","expected":"Signal.Ok","got":"Ok","fix":[{"op":"replace","id":"f","text":"Signal.Ok"}],"sum":"a07f5b36"}
+{"code":"E209","file":"invalid/enums.beak","at":"#j","msg":"Pin takes 2 value(s), got 1","expected":"Pin(x:Int,y:Int)","got":"1 value(s)"}
+{"code":"E202","file":"invalid/enums.beak","at":"#l","msg":"Mark.all needs an enum whose cases have no payload","expected":"an enum without payloads","got":"Mark"}
+{"code":"E202","file":"invalid/enums.beak","at":"#p","msg":"is needs an enum value, got Int","expected":"an enum value","got":"Int"}
+{"code":"E202","file":"invalid/enums.beak","at":"#r","msg":"Blank is not a case of Light","expected":"Light","got":"Mark"}
+{"code":"E201","file":"invalid/enums.beak","at":"#t","msg":"enum Light has no case Blu","expected":"Red Amber Green","got":"Blu"}

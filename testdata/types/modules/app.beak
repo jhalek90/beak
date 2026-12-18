@@ -1,0 +1,17 @@
+module app
+  intent "Uses the shapes module"
+  needs none
+
+use shapes
+
+fn big(s:shapes.Shape)->Bool
+  intent "Qualified type, function and case"
+  shapes.area(s)>100 and s.kind==shapes.Kind.Round
+
+fn make()->shapes.Shape
+  intent "Qualified record literal"
+  shapes.Shape{kind:shapes.Kind.Square,size:3}
+
+fn hidden()->Int
+  intent "A private function of another module is not visible"
+  shapes._secret()

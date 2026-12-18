@@ -1,0 +1,41 @@
+module stmts
+  intent "Statements: unused values, assignment, loops and the body value"
+  needs none
+
+fn _log(n:Int)->Int
+  n
+
+fn _unused(n:Int)
+  _log(n)
+
+fn _assign(n:Int)->Int
+  let x=n
+  x=x+1
+  n=2
+  x
+
+fn _break()
+  break
+
+fn _value(n:Int)->Int
+  let x=n
+
+fn _return(n:Int)->Str
+  if n>0
+    return n
+  "ok"
+
+fn _iter(n:Int)
+  for x in n
+    let _=x
+
+fn _pairs(xs:List<Int>)
+  for k,v in xs
+    let _=k
+
+fn _cond(n:Int)
+  while n
+    break
+
+fn _if(n:Int)->Int
+  if n>0 then 1 else "no"

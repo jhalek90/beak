@@ -1,0 +1,7 @@
+{"code":"E202","file":"invalid/numbers.beak","at":"#7","msg":"both sides of + must have the same type: expected Float, got Int (no implicit conversions: write float(a))","expected":"Float","got":"Int","fix":[{"op":"replace","id":"7","text":"float(a)+b"}],"sum":"7fff584b"}
+{"code":"E202","file":"invalid/numbers.beak","at":"#9","msg":"type mismatch: expected Float, got Int (no implicit conversions: write float(n))","expected":"Float","got":"Int","fix":[{"op":"replace","id":"9","text":"_half(float(n))"}],"sum":"7fff584b"}
+{"code":"E202","file":"invalid/numbers.beak","at":"#b","msg":"type mismatch: expected Float, got Int (no implicit conversions: write 3.0)","expected":"Float","got":"Int","fix":[{"op":"replace","id":"b","text":"_half(3.0)"}],"sum":"7fff584b"}
+{"code":"E202","file":"invalid/numbers.beak","at":"#d","msg":"Dec has no /: use div(a,b,places), which rounds half to even","expected":"div(a,b,places)","got":"/"}
+{"code":"E202","file":"invalid/numbers.beak","at":"#f","msg":"+ does not join strings: use interpolation, \"{a}{b}\"","expected":"a number or List","got":"Str"}
+{"code":"E202","file":"invalid/numbers.beak","at":"#h","msg":"unary - needs a number, got Str","expected":"a number","got":"Str"}
+{"code":"E202","file":"invalid/numbers.beak","at":"#j","msg":"type mismatch: expected Str, got Int (no implicit conversions: write str(n))","expected":"Str","got":"Int","fix":[{"op":"replace","id":"j","text":"str(n)"}],"sum":"7fff584b"}

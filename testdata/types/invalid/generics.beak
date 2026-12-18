@@ -1,0 +1,36 @@
+module generics
+  intent "Type parameters and inference at call sites"
+  needs none
+
+type Page<T>
+  items:List<T>
+  next:Opt<Int>
+
+fn _pick<T>(a:T,b:T)->T
+  a
+
+fn _mixed()->Int
+  _pick(1,"x")
+
+fn _args(p:Page)->Int
+  0
+
+fn _many(p:Page<Int,Str>)->Int
+  0
+
+fn _empty()->Int
+  let xs=[]
+  0
+
+fn _shorthand()->Int
+  let f=.size
+  0
+
+fn _wrong_ret(p:Page<Str>)->List<Int>
+  p.items
+
+fn _order<T>(a:T,b:T)->Bool
+  a<b
+
+fn _sum(xs:List<Str>)->Str
+  sum(xs)

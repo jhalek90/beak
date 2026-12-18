@@ -1,0 +1,33 @@
+module refine
+  intent "Refinements proven statically and checks left for run time"
+  needs none
+
+type Qty=Int{>=0}
+
+type Pct=Int{0..100}
+
+type Code=Str{len 3..3,re r"[A-Z]+"}
+
+fn widen(p:Pct)->Qty
+  intent "0..100 implies >=0: no runtime check"
+  p
+
+fn narrow(q:Qty)->Pct
+  intent "Not provable: a runtime check is inserted"
+  q
+
+fn literal()->Pct
+  intent "A literal inside the range needs no check"
+  42
+
+fn folded()->Qty
+  intent "Constant folding: 2*3-1 is 5"
+  2*3-1
+
+fn code()->Code
+  intent "A literal string is checked against len and re at compile time"
+  "ABC"
+
+fn count(xs:List<Int>)->Qty
+  intent "len never gives a negative number"
+  len(xs)
