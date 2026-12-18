@@ -3,6 +3,7 @@ package types
 import (
 	_ "embed"
 	"strings"
+	"sync"
 
 	"github.com/jhalek90/beak/internal/ast"
 	"github.com/jhalek90/beak/internal/diag"
@@ -32,8 +33,28 @@ func preludeSource() string {
 	return b.String()
 }
 
+var (
+	preludeOnce sync.Once
+	preludeMod  *module
+)
+
+// sharedPrelude loads the prelude once; it is never changed after loading, so every check
+// shares it.
+func sharedPrelude() *module {
+	preludeOnce.Do(func() {
+		preludeMod = loadPrelude(&Program{mods: map[string]*module{}})
+	})
+	return preludeMod
+}
+
 // PreludeError is set when the embedded prelude does not parse or check (a toolchain bug).
 var PreludeError string
+
+// PreludeProblem loads the prelude and gives its error, or "" when it is sound.
+func PreludeProblem() string {
+	sharedPrelude()
+	return PreludeError
+}
 
 func loadPrelude(p *Program) *module {
 	f, dl := parser.ParseFile("prelude", preludeSource())
@@ -131,8 +152,7 @@ func (p *Program) fillSig(r *reporter, m *module, sig *FnSig, d *ast.FnDecl) {
 
 // PreludeNames lists the prelude functions and types, for docs and tests.
 func PreludeNames() (fns []string, types []string) {
-	p := &Program{mods: map[string]*module{}}
-	m := loadPrelude(p)
+	m := sharedPrelude()
 	for n := range m.fns {
 		fns = append(fns, n)
 	}

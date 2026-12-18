@@ -161,8 +161,8 @@ func check(args []string, stdout, stderr io.Writer) int {
 	tfiles = addUsed(tfiles)
 	infos := map[*types.File]*types.Info{}
 	if len(tfiles) > 0 {
-		if types.PreludeError != "" {
-			fmt.Fprintf(stderr, "beak check: internal error in the prelude: %s\n", types.PreludeError)
+		if e := types.PreludeProblem(); e != "" {
+			fmt.Fprintf(stderr, "beak check: internal error in the prelude: %s\n", e)
 			return exitInternal
 		}
 		for _, info := range types.Check(tfiles) {

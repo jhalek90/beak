@@ -96,10 +96,18 @@ var preludeModules = map[string]bool{"json": true, "http": true, "db": true, "cl
 	"random": true, "env": true, "fs": true, "log": true}
 
 // Check type-checks files that parsed without errors and gives one Info per file, in order.
-func Check(files []*File) []*Info {
-	p := &Program{mods: map[string]*module{}}
-	p.prelude = loadPrelude(p)
-	var infos []*Info
+func Check(files []*File) (infos []*Info) {
+	defer func() {
+		// a bug in the checker must not crash beak check: report it as E901 on the first file
+		if r := recover(); r != nil {
+			if len(infos) == 0 {
+				panic(r)
+			}
+			infos[0].Diags.Add(diag.Diagnostic{Code: "E901", Pos: diag.Pos{Line: 1, Col: 1},
+				Msg: fmt.Sprintf("internal error in the type checker: %v", r)})
+		}
+	}()
+	p := &Program{mods: map[string]*module{}, prelude: sharedPrelude()}
 	for _, f := range files {
 		info := &Info{File: f, Diags: &diag.List{File: f.Name}, Types: map[ast.Expr]*Type{},
 			Checks: map[ast.Expr]*Type{}, binds: map[ast.Node][]binding{}}

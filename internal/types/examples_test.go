@@ -35,9 +35,8 @@ func loadDir(t *testing.T, dir string) []*File {
 
 // TestPrelude checks that the embedded prelude parses and resolves.
 func TestPrelude(t *testing.T) {
-	PreludeNames()
-	if PreludeError != "" {
-		t.Fatal(PreludeError)
+	if e := PreludeProblem(); e != "" {
+		t.Fatal(e)
 	}
 }
 

@@ -84,3 +84,30 @@ func TestEveryE1xxHasAnExample(t *testing.T) {
 		}
 	}
 }
+
+// TestCheckTypes: beak check reports type errors with exit 1, warnings alone keep exit 0, and
+// --dump-types prints the checked types.
+func TestCheckTypes(t *testing.T) {
+	code, out, _ := runBeak("check", "--json", "../../testdata/types/invalid/numbers.beak")
+	if code != exitProblems || !strings.Contains(out, `"code":"E202"`) {
+		t.Errorf("type errors: exit %d, output %s", code, out)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			t.Errorf("not JSON: %s", line)
+		}
+	}
+	code, out, _ = runBeak("check", "--dump-types", "../../examples/retry.beak")
+	if code != exitOK || !strings.Contains(out, "fn backoff(p:Policy,attempt:Int{1..30})->Int{>=0}") {
+		t.Errorf("dump-types: exit %d, output %s", code, out)
+	}
+	code, out, _ = runBeak("check", "../../testdata/types/modules/app.beak")
+	if code != exitProblems || !strings.Contains(out, "shapes._secret is private") {
+		t.Errorf("modules from the same directory: exit %d, output %s", code, out)
+	}
+	code, _, _ = runBeak("explain", "E211")
+	if code != exitOK {
+		t.Errorf("explain E211: exit %d", code)
+	}
+}
