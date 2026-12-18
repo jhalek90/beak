@@ -187,7 +187,7 @@ func (p *Program) example(m *Module, d *ast.ExampleDecl, name string, opt Option
 			ok := p.runLines(m, d.Lines, nil, nil, k, opt.MaxSteps)
 			if ok.sig != o.sig {
 				res.Diags = append(res.Diags, diag.Diagnostic{Code: "E606", File: res.File, Pos: d.Sp.Start, ID: d.ID,
-					Msg: fmt.Sprintf("example %q gives a different result under schedule %d than under schedule 0", name, k),
+					Msg:      fmt.Sprintf("example %q gives a different result under schedule %d than under schedule 0", name, k),
 					Expected: o.sig, Got: ok.sig})
 				break
 			}
