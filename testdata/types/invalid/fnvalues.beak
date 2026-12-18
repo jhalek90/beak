@@ -1,0 +1,40 @@
+module fnvalues
+  intent "Function values carry their effects in Fn types"
+
+type Job
+  run:Fn(Int)->Int!{clock}
+
+fn mk()->Fn(Int)->Int
+  intent "Return a lambda with an effect"
+  x=>clock.now()+x
+
+fn call_field(j:Job)->Int
+  intent "Call a Fn field"
+  j.run(1)
+
+fn stored()->Int
+  intent "A lambda stored but never called"
+  let _f:Fn(Int)->Int!{clock}=x=>clock.now()
+  1
+
+fn start()->Task<Int>!{task}
+  intent "Return a task"
+  spawn mk2(1)
+
+fn mk2(n:Int)->Int
+  intent "pure"
+  n
+
+fn fold_eff(xs:List<Int>)->Int!{random}
+  intent "fold with an effectful lambda"
+  xs|>fold(0,(a,x)=>a+x+random.int(0,1))
+
+fn ok_typed()->Int!{clock}
+  intent "Typed let of an effectful lambda"
+  let f:Fn(Int)->Int!{clock}=x=>clock.now()+x
+  f(1)
+
+fn bad_typed()->Int!{clock}
+  intent "Typed let without the effect"
+  let f:Fn(Int)->Int=x=>clock.now()+x
+  f(1)
