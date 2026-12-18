@@ -29,7 +29,7 @@ module fake_db "fake_db.beak"
   example "default is empty" @22:1
     expect-eq (call known!{db.read} "a") (case Result<Bool,Str>.Ok false) @23:3
   example "memdb keys" @25:1
-    given-fake db:Fake = (prim memdb (map:Map<Str,List<Str>> "notes" (list:List<Str> "a"))) @26:3
+    given-fake{db} db:Fake = (prim memdb (map:Map<Str,List<Str>> "notes" (list:List<Str> "a"))) @26:3
     expect-eq (call known!{db.read} "a") (case Result<Bool,Str>.Ok true) @27:3
     expect-eq (call known!{db.read} "b") (case Result<Bool,Str>.Ok false) @28:3
     expect-eq (call store!{db} "b" "hi") (case Result<Bool,Str>.Ok true) @29:3

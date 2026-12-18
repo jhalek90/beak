@@ -7,5 +7,5 @@ module fake_clock "fake_clock.beak"
   example "default" @8:1
     expect-eq (call stamp!{clock}) 0 @9:3
   example "fixed" @11:1
-    given-fake clock:Fake = (prim fixed_clock 100) @12:3
+    given-fake{clock} clock:Fake = (prim fixed_clock 100) @12:3
     expect-eq (call stamp!{clock}) 100 @13:3

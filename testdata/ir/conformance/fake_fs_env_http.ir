@@ -32,5 +32,5 @@ module fake_fs_env_http "fake_fs_env_http.beak"
     expect (call fetch!{http}) @30:3
     expect-eq (call note!{log} "x") 1 @31:3
   example "mem_fs" @33:1
-    given-fake fs:Fake = (prim mem_fs (map:Map<Str,Str> "a.txt" "content")) @34:3
+    given-fake{fs} fs:Fake = (prim mem_fs (map:Map<Str,Str> "a.txt" "content")) @34:3
     expect-eq (call read!{fs.read} "a.txt") (case Result<Str,Str>.Ok "content") @35:3

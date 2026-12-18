@@ -33,6 +33,8 @@ fake_db.beak|example|default is empty|pass
 fake_db.beak|example|memdb keys|pass
 fake_fs_env_http.beak|example|defaults|pass
 fake_fs_env_http.beak|example|mem_fs|pass
+fake_given_twice.beak|example|the second given wins|pass
+fake_given_twice.beak|spec|a given after a forall of the same name|pass
 fake_random.beak|example|default seed|pass
 fake_random.beak|example|seeded|pass
 float_format.beak|example|text forms|pass

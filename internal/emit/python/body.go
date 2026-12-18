@@ -278,8 +278,8 @@ func (w *writer) stmt(s ir.Stmt) {
 		}
 		v := w.expr(s.Value, 0)
 		w.line(pyName(s.Name) + " = " + v)
-		if s.Fake {
-			w.line("rt.install_fake(" + pyStr(s.Name) + ", " + pyName(s.Name) + ")")
+		if s.Fake != "" {
+			w.line("rt.install_fake(" + pyStr(s.Fake) + ", " + pyName(s.Name) + ")")
 		}
 	case *ir.Assign:
 		w.line(pyName(s.Name) + " = " + w.expr(s.Value, 0))

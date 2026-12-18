@@ -48,7 +48,7 @@ rationals as text (`5`, `-1/2`); `Text` is the Beak spelling for messages (`>=0`
 
 | statement | meaning |
 |---|---|
-| `Let Name Type Value Mutable Given Fake` | bind a new local (`var` when `Mutable`; `Given` for example lines; `Fake` when a `given` installs an effect fake). `Value` nil only *declares* a temporary that `Assign` sets on every path. |
+| `Let Name Type Value Mutable Given Fake` | bind a new local (`var` when `Mutable`; `Given` for example lines; `Fake` names the effect module when a `given` installs an effect fake: install it under `Fake`, never under `Name`, which may carry a suffix such as `clock_2`). `Value` nil only *declares* a temporary that `Assign` sets on every path. |
 | `Assign Name Value` | set a local |
 | `Eval X` | evaluate for effects, drop the value |
 | `If Cond Then Else` | |
