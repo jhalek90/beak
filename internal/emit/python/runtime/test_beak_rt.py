@@ -866,14 +866,113 @@ class TestTraps(unittest.TestCase):
         e = trap_of(rt.trap, "E613", "req failed", "n1")
         self.assertEqual((e.code, e.node), ("E613", "n1"))
 
-    def test_m4b_stubs(self):
-        for f in [rt.spawn, rt.select, rt.chan_iter, rt.install_fake, rt.chan, rt.send, rt.recv,
-                  rt.close, rt.wait, rt.db_has, rt.db_get, rt.db_insert, rt.db_delete, rt.clock_now,
-                  rt.random_int, rt.env_get, rt.fs_read, rt.fs_write, rt.log_info, rt.http_get,
-                  rt.memdb, rt.fixed_clock, rt.seeded, rt.mem_fs]:
-            e = trap_of(f, 1, 2)
-            self.assertEqual(e.code, "E901")
-            self.assertIn("needs the M4b runtime", e.msg)
+
+class TestEffects(unittest.TestCase):
+    def test_splitmix_seed0(self):
+        r = rt.SplitMix64(0)
+        self.assertEqual([r.next() for _ in range(3)],
+                         [0xE220A8397B1DCDAF, 0x6E789E6AA1B965F4, 0x06C45D188009454F])
+
+    def test_fakes(self):
+        fx = rt.Effects.fakes()
+        old = rt.install(fx)
+        try:
+            self.assertEqual(rt.clock_now(), 0)
+            self.assertEqual(rt.env_get("HOME"), rt.NONE)
+            self.assertEqual(rt.fs_read("a"), Err("fs: no such file: a"))
+            self.assertEqual(rt.fs_write("a", "x"), Ok(None))
+            self.assertEqual(rt.fs_read("a"), Ok("x"))
+            self.assertEqual(rt.http_get("u"), Err("http: no network in beak test (u)"))
+            rt.log_info("hi")
+            self.assertEqual(fx.log.lines, ["hi"])
+            self.assertEqual(rt.db_get("t", "k"), Ok(rt.NONE))
+            self.assertEqual(rt.db_insert("t", "k", 5), Ok(None))
+            self.assertEqual(rt.db_get("t", "k"), Ok(Some(5)))
+            self.assertEqual(rt.db_has("t", "k"), Ok(True))
+            self.assertEqual(rt.db_delete("t", "k"), Ok(None))
+            self.assertEqual(rt.db_has("t", "k"), Ok(False))
+            self.assertEqual(rt.random_int(5, 5), 5)
+            rt.install_fake("db", rt.memdb(Map({"t": ("k",)})))
+            self.assertIsInstance(rt.db_get("t", "k"), Err)
+            rt.install_fake("clock", rt.fixed_clock(100))
+            self.assertEqual(rt.clock_now(), 100)
+            self.assertEqual(rt.text(rt.fixed_clock(1)), 'Fake{effect:"clock"}')
+            rt.install_fake("random", rt.seeded(0))
+            a = rt.random_int(0, 1000)
+            rt.install_fake("random", rt.seeded(0))
+            self.assertEqual(rt.random_int(0, 1000), a)
+            self.assertEqual(a, 0xE220A8397B1DCDAF % 1000)
+        finally:
+            rt.install(old)
+
+
+class TestTasks(unittest.TestCase):
+    def outcome(self, fn):
+        box = []
+        err = rt._on_big_stack(lambda: box.append(rt.example_outcome(fn)))
+        if err:
+            raise err
+        return box[0].code
+
+    def test_fifo_and_wait(self):
+        def producer(ch, n):
+            for i in range(n):
+                rt.send(ch, i)
+            rt.close(ch)
+            return n
+
+        def ex(t):
+            ch = rt.chan(0)
+            task = rt.spawn(producer, ch, 3)
+            got = tuple(rt.chan_iter(ch))
+            t.expect_eq(got, (0, 1, 2))
+            t.expect_eq(rt.wait(task), 3)
+
+        self.assertEqual(self.outcome(ex), "pass")
+
+    def test_deadlock_and_closed(self):
+        def dead(t):
+            rt.recv(rt.chan(0))
+
+        def twice(t):
+            ch = rt.chan(1)
+            rt.close(ch)
+            rt.close(ch)
+
+        def in_task(t):
+            def boom():
+                rt.trap("E612", "division by zero")
+
+            rt.spawn(boom)
+
+        self.assertEqual(self.outcome(dead), "E604")
+        self.assertEqual(self.outcome(twice), "E616")
+        self.assertEqual(self.outcome(in_task), "E612")
+
+    def test_schedule_dependent(self):
+        def worker(ch, i):
+            rt.send(ch, i)
+
+        def ex(t):
+            ch = rt.chan(10)
+            for i in range(4):
+                rt.spawn(worker, ch, i)
+            first = rt.recv(ch)
+            t.expect_eq(first, Some(0))
+
+        self.assertEqual(self.outcome(ex), "E606")
+
+    def test_select(self):
+        def ex(t):
+            a, b = rt.chan(1), rt.chan(1)
+            rt.send(b, 2)
+            rt.send(a, 1)
+            arm, got = rt.select((a, b), False)
+            t.expect_eq((arm, got), (0, Some(1)))
+            arm, got = rt.select((a,), True)
+            t.expect_eq(arm, -1)
+
+        self.assertEqual(self.outcome(ex), "pass")
 
 
 class _Out:
