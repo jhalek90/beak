@@ -32,6 +32,7 @@ _T4 = rt.t_list(rt.T_INT)
 _T2 = rt.t_record(Batch, lambda: [("sensor", _T3), ("values", _T4)])
 _T1 = rt.t_list(_T2)
 _T5 = rt.t_refine(rt.T_INT, [rt.p_range(1, 8, "1..8")])
+_T6 = rt.t_refine(rt.T_INT, [rt.p_range(1, 64, "1..64")])
 
 
 # beak fanout.beak:14
@@ -240,6 +241,16 @@ EXAMPLES = [
 SPECS = [
     ("one score per batch whatever the pool size", spec_one_score_per_batch_whatever_the_pool_size, ("batches", "workers"), (_T1, _T5), SPEC_ONE_SCORE_PER_BATCH_WHATEVER_THE_POOL_SIZE_CASES, 579131164935077175),
 ]
+
+# Entry points: python -m PACKAGE MODULE FUNCTION [JSON...] calls a function with the real
+# effects (rt.run_main); each argument is JSON decoded into the parameter's type.
+ENTRY = {
+    "score": (score, (_T2,)),
+    "worker": (worker, (rt.T_ANY, rt.T_ANY)),
+    "score_all": (score_all, (_T1, _T6)),
+    "first_or_stop": (first_or_stop, (rt.T_ANY, rt.T_ANY)),
+    "stop_with_data_waiting": (stop_with_data_waiting, ()),
+}
 
 
 if __name__ == "__main__":

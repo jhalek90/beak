@@ -235,6 +235,25 @@ func (mg *modGen) examples(b *strings.Builder) {
 		b.WriteString(e + "\n")
 	}
 	b.WriteString("]\n")
+	b.WriteString("\n# Entry points: python -m PACKAGE MODULE FUNCTION [JSON...] calls a function with the real\n")
+	b.WriteString("# effects (rt.run_main); each argument is JSON decoded into the parameter's type.\n")
+	b.WriteString("ENTRY = {\n")
+	for _, f := range mg.m.Funcs {
+		var ds []string
+		for _, p := range f.Params {
+			ds = append(ds, mg.desc(p.Type))
+		}
+		tup := "()"
+		switch len(ds) {
+		case 0:
+		case 1:
+			tup = "(" + ds[0] + ",)"
+		default:
+			tup = "(" + strings.Join(ds, ", ") + ")"
+		}
+		b.WriteString("    " + pyStr(f.Name) + ": (" + pyName(f.Name) + ", " + tup + "),\n")
+	}
+	b.WriteString("}\n")
 	if len(mg.tests) > 0 {
 		b.WriteString("\n\nif __name__ == \"__main__\":\n    rt.main_examples(BEAK_FILE, EXAMPLES, SPECS)\n")
 	}

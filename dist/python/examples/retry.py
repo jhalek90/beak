@@ -71,6 +71,9 @@ _T2 = rt.t_refine(rt.T_INT, [rt.p_range(1, 30, "1..30")])
 _T3 = rt.t_refine(rt.T_INT, [rt.p_cmp(">=", 1, ">=1")])
 _T5 = rt.t_refine(rt.T_INT, [rt.p_range(1, 60000, "1..60_000")])
 _T4 = rt.t_record(Policy, lambda: [("max_attempts", _T2), ("base_ms", _T5), ("cap_ms", _T3)])
+_T6 = rt.t_enum(State, lambda: [(Ready, [_T3]), (Waiting, [_T3, _T1]), (Succeeded, [_T3]), (GaveUp, [_T3])])
+_T7 = rt.t_enum(Signal, lambda: [(Success, []), (Failure, []), (TimerFired, [])])
+_T8 = rt.t_list(_T7)
 
 
 # beak retry.beak:18
@@ -262,6 +265,15 @@ EXAMPLES = [
 SPECS = [
     ("backoff never exceeds the cap", spec_backoff_never_exceeds_the_cap, ("p", "attempt"), (_T4, _T2), SPEC_BACKOFF_NEVER_EXCEEDS_THE_CAP_CASES, 10534481146024361349),
 ]
+
+# Entry points: python -m PACKAGE MODULE FUNCTION [JSON...] calls a function with the real
+# effects (rt.run_main); each argument is JSON decoded into the parameter's type.
+ENTRY = {
+    "backoff": (backoff, (_T4, _T2)),
+    "step": (step, (_T4, _T6, _T7)),
+    "run": (run, (_T4, _T8)),
+    "total_wait": (total_wait, (_T4, _T2)),
+}
 
 
 if __name__ == "__main__":

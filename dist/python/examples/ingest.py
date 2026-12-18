@@ -34,6 +34,7 @@ _T4 = rt.t_refine(rt.T_STR, [rt.p_len_cmp(">=", 1, "len>=1")])
 _T5 = rt.t_refine(rt.T_INT, [rt.p_cmp(">=", 0, ">=0")])
 _T2 = rt.t_record(Reading, lambda: [("key", _T3), ("sensor", _T4), ("value", rt.T_FLOAT), ("at", _T5)])
 _T1 = rt.t_list(_T2)
+_T6 = rt.t_record(rt.Request, lambda: [("method", rt.T_STR), ("body", rt.T_STR)])
 
 
 # beak ingest.beak:16
@@ -123,6 +124,13 @@ EXAMPLES = [
 
 SPECS = [
 ]
+
+# Entry points: python -m PACKAGE MODULE FUNCTION [JSON...] calls a function with the real
+# effects (rt.run_main); each argument is JSON decoded into the parameter's type.
+ENTRY = {
+    "store_all": (store_all, (_T1, _T5)),
+    "handle": (handle, (_T6,)),
+}
 
 
 if __name__ == "__main__":

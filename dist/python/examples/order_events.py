@@ -78,6 +78,10 @@ _T5 = rt.t_enum(Step, lambda: [(Placed, []), (Packed, []), (Shipped, []), (Deliv
 _T6 = rt.t_refine(rt.T_INT, [rt.p_cmp(">=", 0, ">=0")])
 _T3 = rt.t_record(Event, lambda: [("order", _T4), ("step", _T5), ("at", _T6)])
 _T2 = rt.t_list(_T3)
+_T7 = rt.t_list(_T5)
+_T10 = rt.t_enum(Verdict, lambda: [(Complete, []), (Missing, [_T7]), (Duplicates, [_T7])])
+_T9 = rt.t_record(Report, lambda: [("order", rt.T_STR), ("verdict", _T10), ("events", _T1)])
+_T8 = rt.t_list(_T9)
 
 
 # beak order_events.beak:22
@@ -243,6 +247,14 @@ EXAMPLES = [
 SPECS = [
     ("every event is counted exactly once", spec_every_event_is_counted_exactly_once, ("evs",), (_T2,), SPEC_EVERY_EVENT_IS_COUNTED_EXACTLY_ONCE_CASES, 8376134302827446165),
 ]
+
+# Entry points: python -m PACKAGE MODULE FUNCTION [JSON...] calls a function with the real
+# effects (rt.run_main); each argument is JSON decoded into the parameter's type.
+ENTRY = {
+    "verdict": (verdict, (_T7,)),
+    "summarize": (summarize, (_T2,)),
+    "lines": (lines, (_T8,)),
+}
 
 
 if __name__ == "__main__":

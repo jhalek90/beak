@@ -16,7 +16,8 @@ MODULES = (
 
 
 def main() -> int:
-    """Import each module and run its examples; a module that fails to import is reported."""
+    """Import each module and run its examples and specs; a module that fails to import is
+    reported."""
     for name in MODULES:
         try:
             module = importlib.import_module("." + name, __package__)
@@ -28,6 +29,33 @@ def main() -> int:
     return 0
 
 
+def call(module_name: str, function: str, args: list[str]) -> int:
+    """Call MODULE.FUNCTION with JSON arguments and the real effects (rt.Effects.real())."""
+    if module_name not in MODULES:
+        print(f"unknown module {module_name} (modules: {', '.join(MODULES)})", file=sys.stderr)
+        return 2
+    module = importlib.import_module("." + module_name, __package__)
+    entry = module.ENTRY.get(function)
+    if entry is None:
+        print(f"unknown function {function} in {module_name}", file=sys.stderr)
+        return 2
+    fn, descs = entry
+    if len(args) != len(descs):
+        print(f"{function} takes {len(descs)} argument(s), got {len(args)}", file=sys.stderr)
+        return 2
+    values = []
+    for text, desc in zip(args, descs):
+        decoded = rt.json_decode(text, desc)
+        if isinstance(decoded, rt.Err):
+            print(f"argument {text!r}: {decoded.error}", file=sys.stderr)
+            return 2
+        values.append(decoded.value)
+    rt.run_main(fn, *values)
+    return 0
+
+
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    if len(sys.argv) >= 3:
+        sys.exit(call(sys.argv[1], sys.argv[2], sys.argv[3:]))
     sys.exit(main())

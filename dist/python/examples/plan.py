@@ -38,6 +38,8 @@ class Delete(Action):
 # Runtime type descriptors for refinement checks and json.decode.
 _T1 = rt.t_refine(rt.T_INT, [rt.p_cmp(">=", 0, ">=0")])
 _T2 = rt.t_map(rt.T_STR, _T1)
+_T4 = rt.t_enum(Action, lambda: [(Create, [rt.T_STR, _T1]), (Update, [rt.T_STR, _T1, _T1]), (Delete, [rt.T_STR])])
+_T3 = rt.t_list(_T4)
 
 
 # beak plan.beak:12
@@ -332,6 +334,14 @@ SPECS = [
     ("applying the plan reaches the desired state", spec_applying_the_plan_reaches_the_desired_state, ("desired", "current"), (_T2, _T2), SPEC_APPLYING_THE_PLAN_REACHES_THE_DESIRED_STATE_CASES, 13842845644463215291),
     ("a plan never repeats a key", spec_a_plan_never_repeats_a_key, ("desired", "current"), (_T2, _T2), SPEC_A_PLAN_NEVER_REPEATS_A_KEY_CASES, 9795525656204015226),
 ]
+
+# Entry points: python -m PACKAGE MODULE FUNCTION [JSON...] calls a function with the real
+# effects (rt.run_main); each argument is JSON decoded into the parameter's type.
+ENTRY = {
+    "plan": (plan, (_T2, _T2)),
+    "apply": (apply, (_T2, _T3)),
+    "counts": (counts, (_T3,)),
+}
 
 
 if __name__ == "__main__":
