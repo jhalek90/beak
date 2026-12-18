@@ -157,3 +157,43 @@ func TestFmtSyntaxError(t *testing.T) {
 		t.Errorf("fmt on a broken file: exit %d %s", code, out)
 	}
 }
+
+// TestEdit applies a batch from standard input, then checks that a second batch with the old
+// checksum is rejected with exit 3 and writes nothing.
+func TestEdit(t *testing.T) {
+	dir, file, _ := project(t, shop)
+	if code, _, _ := runBeak("fmt", file); code != exitOK {
+		t.Fatal("fmt failed")
+	}
+	t.Chdir(dir)
+	_, view, _ := runBeak("show", "--ids", "src/shop.beak")
+	sum := strings.Fields(strings.SplitN(view, "\n", 2)[0])[3]
+	batch := `{"file":"src/shop.beak","sum":"` + sum + `","ops":[{"op":"insert_after","id":"3","text":"let m=n*2"},{"op":"replace","id":"4","text":"m"}]}`
+	var out, errOut strings.Builder
+	if code := editCmd(nil, &out, &errOut, strings.NewReader(batch)); code != exitOK {
+		t.Fatalf("edit: exit %d %s %s", code, out.String(), errOut.String())
+	}
+	var reply struct {
+		File   string
+		Sum    string
+		NewIDs map[string][]string `json:"new_ids"`
+		Lost   []string
+	}
+	if err := json.Unmarshal([]byte(out.String()), &reply); err != nil || reply.Sum == sum || len(reply.NewIDs["0"]) != 1 || reply.NewIDs["0"][0] != "5" {
+		t.Fatalf("reply %s (%v)", out.String(), err)
+	}
+	if code, view, _ := runBeak("show", "--ids", "src/shop.beak"); code != exitOK || !strings.Contains(view, "  let n=qs|>sum #3\n  let m=n*2 #5\n  m #4\n") {
+		t.Errorf("after edit: exit %d\n%s", code, view)
+	}
+	before := readFile(t, file)
+	out.Reset()
+	if code := editCmd(nil, &out, &errOut, strings.NewReader(batch)); code != exitRejected || !strings.Contains(out.String(), `"code":"E501"`) {
+		t.Errorf("stale batch: exit %d %s", code, out.String())
+	}
+	if readFile(t, file) != before {
+		t.Error("a rejected batch changed the file")
+	}
+	if code := editCmd(nil, &out, &errOut, strings.NewReader(`{"file":"src/shop.beak"}`)); code != exitUsage {
+		t.Errorf("malformed batch: exit %d", code)
+	}
+}

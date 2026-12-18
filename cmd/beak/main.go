@@ -54,7 +54,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return showCmd(args[1:], stdout, stderr)
 	case "sync":
 		return syncCmd(args[1:], stdout, stderr)
-	case "new", "test", "build", "edit", "bench", "merge":
+	case "edit":
+		return editCmd(args[1:], stdout, stderr, os.Stdin)
+	case "new", "test", "build", "bench", "merge":
 		fmt.Fprintf(stderr, "beak %s is not implemented yet (see spec.md section 18 for the milestones)\n", args[0])
 		return exitUsage
 	}
@@ -68,6 +70,7 @@ const usage = `Usage: beak COMMAND [ARGS]
   fmt [PATH...] [--check] [--stdout]      rewrite files in canonical form and sync their ids
   show PATH [--ids] [--node ID]           print the canonical text, or the edit view with ids
   sync [PATH...] [--json]                 re-attach ids after text edits; update .beak/ids
+  edit [FILE|-]                           apply a JSON batch of edits by node id
   explain CODE                            explain a diagnostic code
   help [TOPIC]                            help pages
   --version                               print the version

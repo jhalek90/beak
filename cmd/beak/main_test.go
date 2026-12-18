@@ -31,7 +31,7 @@ func TestExitCodes(t *testing.T) {
 		{[]string{"show", "--effects", "../../examples/plan.beak"}, exitUsage},
 		{[]string{"show", "--ids", "../../examples/plan.beak"}, exitEnv},
 		{[]string{"sync", "../../examples/plan.beak"}, exitEnv},
-		{[]string{"edit"}, exitUsage},
+		{[]string{"edit", "--bogus"}, exitUsage},
 		{[]string{"explain", "E501"}, exitOK},
 		{[]string{"explain", "E107"}, exitOK},
 		{[]string{"explain", "E999"}, exitUsage},

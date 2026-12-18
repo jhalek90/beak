@@ -179,6 +179,24 @@ type Project struct {
 	Sidecar string // the sidecar file: Root/.beak/ids/<Rel>.ids
 }
 
+// FindRoot gives the nearest directory at or above dir that holds beak.toml.
+func FindRoot(dir string) (string, error) {
+	dir, err := filepath.Abs(dir)
+	if err != nil {
+		return "", err
+	}
+	for {
+		if st, err := os.Stat(filepath.Join(dir, "beak.toml")); err == nil && !st.IsDir() {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", ErrNoProject
+		}
+		dir = parent
+	}
+}
+
 // Locate finds the project of a source file: the nearest directory at or above it holding
 // beak.toml.
 func Locate(file string) (*Project, error) {
@@ -186,22 +204,16 @@ func Locate(file string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	dir := filepath.Dir(abs)
-	for {
-		if st, err := os.Stat(filepath.Join(dir, "beak.toml")); err == nil && !st.IsDir() {
-			rel, err := filepath.Rel(dir, abs)
-			if err != nil {
-				return nil, err
-			}
-			rel = filepath.ToSlash(rel)
-			return &Project{Root: dir, Rel: rel, Sidecar: filepath.Join(dir, ".beak", "ids", filepath.FromSlash(rel)+".ids")}, nil
-		}
-		parent := filepath.Dir(dir)
-		if parent == dir {
-			return nil, ErrNoProject
-		}
-		dir = parent
+	dir, err := FindRoot(filepath.Dir(abs))
+	if err != nil {
+		return nil, err
 	}
+	rel, err := filepath.Rel(dir, abs)
+	if err != nil {
+		return nil, err
+	}
+	rel = filepath.ToSlash(rel)
+	return &Project{Root: dir, Rel: rel, Sidecar: filepath.Join(dir, ".beak", "ids", filepath.FromSlash(rel)+".ids")}, nil
 }
 
 // Load reads a project file's sidecar. It returns (nil, nil) when there is none.
