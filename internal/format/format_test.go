@@ -129,7 +129,27 @@ func TestRules(t *testing.T) {
 		{"  let a = - - y", "  let a=- -y"},
 		{"  let a = x - - 1", "  let a=x- -1"},
 		{"  let m : Map<Str,Int> = {}", "  let m:Map<Str,Int> ={}"},
-		{"  let b = not (a) and b", "  let b=not (a) and b"},
+		{"  let b = not (a) and b", "  let b=not a and b"},
+		{"  let b = not (a or b)", "  let b=not (a or b)"},
+		{"  let b = not (1 in xs)", "  let b=not 1 in xs"},
+		{"  let p = ((a + b)) * (c)", "  let p=(a+b)*c"},
+		{"  let p = a - (b - c) - (d * e)", "  let p=a-(b-c)-d*e"},
+		{"  let p = (a < b) == c", "  let p=(a<b)==c"},
+		{"  let p = (xs |> len) + 1", "  let p=(xs|>len)+1"},
+		{"  let p = (xs |> a |> b) |> c", "  let p=xs\n    |>a\n    |>b\n    |>c"},
+		{"  let p = -(-x) + -(1)", "  let p=- -x+-1"},
+		{"  let p = (-x).abs", "  let p=(-x).abs"},
+		{"  let p = (f(x)).y", "  let p=f(x).y"},
+		{"  let p = (Red).x + (Red)(1) + (Light.Red).x", "  let p=(Red).x+(Red)(1)+(Light.Red).x"},
+		{"  let p = (.a).b", "  let p=(.a).b"},
+		{"  let p = (x => x)(1)", "  let p=(x=>x)(1)"},
+		{"  let p = f((x => x + 1), (if c then 1 else 2))", "  let p=f(x=>x+1,if c then 1 else 2)"},
+		{"  let p = (if c then 1 else 2) + 1", "  let p=(if c then 1 else 2)+1"},
+		{"  let p = match x | A -> (match y | B -> 1 | C -> 2) | D -> 3", "  let p=match x|A->(match y|B->1|C->2)|D->3"},
+		{"  let p = match x | A -> 1 | D -> (match y | B -> 1)", "  let p=match x|A->1|D->match y|B->1"},
+		{"  let p = (spawn w(1))", "  let p=spawn w(1)"},
+		{"  let r = Report{order : order, n : (n), m : k}", "  let r=Report{order,n,m:k}"},
+		{"  let s = \"{ ({1:2}) }\"", "  let s=\"{({1:2})}\""},
 		{"  let c = x is Red or k in m", "  let c=x is Red or k in m"},
 		{"  let l = (a) => a", "  let l=a=>a"},
 		{"  let l = (a , b) => a", "  let l=(a,b)=>a"},
@@ -260,4 +280,23 @@ func benchInput(b *testing.B) string {
 		sb.WriteString("\n")
 	}
 	return sb.String()
+}
+
+// TestTypeParens: written type parentheses go; a function type keeps them only before effects
+// that belong to something else (effects after a function type are always its own).
+func TestTypeParens(t *testing.T) {
+	head := "module m\n  intent \"x\"\n\n"
+	cases := []struct{ in, want string }{
+		{"type A=(Opt<(Int)>)\n", "type A=Opt<Int>\n"},
+		{"type F=Fn()->(Fn(Int)->Int)!{db}\n", "type F=Fn()->(Fn(Int)->Int)!{db}\n"},
+		{"type F=Fn()->(Fn(Int)->Int)\n", "type F=Fn()->Fn(Int)->Int\n"},
+		{"fn f()->(Fn(Int)->Int)!{db}\n  intent \"y\"\n  g\n", "fn f()->(Fn(Int)->Int)!{db}\n  intent \"y\"\n  g\n"},
+		{"fn f()->(Fn(Int)->Int)\n  intent \"y\"\n  g\n", "fn f()->Fn(Int)->Int\n  intent \"y\"\n  g\n"},
+	}
+	for _, c := range cases {
+		got := strings.TrimPrefix(checkRoundTrip(t, "t.beak", head+c.in), head)
+		if got != c.want {
+			t.Errorf("%q\n got %q\nwant %q", c.in, got, c.want)
+		}
+	}
 }

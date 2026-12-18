@@ -18,7 +18,7 @@ type Low=Int{<-1,>=-100}
 
 type Ratio=Float{-1.5..1.5}
 
-type Handler=Fn(Int,Str)->(Opt<Int>)!{db.read}
+type Handler=Fn(Int,Str)->Opt<Int>!{db.read}
 
 enum Light=Red|Amber|Green
 
@@ -34,7 +34,7 @@ fn neg(x:Int)->Int
   ens result!=0
   let a=x- -x
   let b=- -x
-  let c=-(-x)
+  let c=- -x
   let d=x- -1
   a+b*c/d%2
 
@@ -45,7 +45,7 @@ fn words(xs:List<Int>,m:Map<Str,Int>)->Bool!{task}
   let t=spawn work(1)
   for k,v in m
     let _=k
-  while not (1 in xs) or false
+  while not 1 in xs or false
     break
   if x is Light.Red
     return true
