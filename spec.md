@@ -1,9 +1,10 @@
 # Beak specification (v0.2)
 
-Beak is a design-stage project. The toolchain so far reads, writes and type-checks Beak text
-(milestones M1a, M1b and M2a: lexer, parser, the canonical formatter `beak fmt`, the id sidecar
-with `beak show --ids` and `beak sync`, a first `beak edit`, and `beak check` with name resolution
-and type checking, `beak explain`, `beak help`). This document is the source of truth for
+Beak is a design-stage project. The toolchain so far reads, writes and checks Beak text
+(milestones M1a, M1b, M2a and M2b: lexer, parser, the canonical formatter `beak fmt`, the id
+sidecar with `beak show --ids` and `beak sync`, a first `beak edit`, and `beak check` with name
+resolution, type checking, effects, contract rules and the static checks of examples and specs,
+`beak show --effects`, `beak explain`, `beak help`). This document is the source of truth for
 the language and the toolchain. The repo is public: the spec, examples and benchmarks use synthetic
 data and invented names only.
 
@@ -294,7 +295,8 @@ a trap. Emitters lower a trap to the target's panic or an uncaught prelude error
 
 ## 8. Effects
 
-Status: decided (D8, D10).
+Status: decided (D8, D10). Checked by the M2b effect checker; the exact rules, the effect table
+and what counts as a use are in [docs/effects.md](docs/effects.md).
 
 - A function is pure unless its signature declares effects after the return type: `!{db.read,db.write}`.
   **The signature is the source of truth**: the body MUST NOT use an effect the signature does not
@@ -322,7 +324,10 @@ Status: decided (D8, D10).
 
 ## 9. Concurrency
 
-Status: decided (D1, D10).
+Status: decided (D1, D10). The static rules (channel element types, `task` effects, spawned
+effects `E304`, no `var` in lambdas or spawn arguments `E214`) are checked since M2b
+([docs/effects.md](docs/effects.md) section 6); scheduling, waiting and deadlock (`E604`) are
+runtime semantics of the interpreter (M3).
 
 One model: lightweight **tasks** that communicate over typed **channels**, with no shared mutable
 state.
@@ -356,7 +361,9 @@ state.
 
 ## 10. Contracts, refinements, examples and specs
 
-Status: decided (D8, D10).
+Status: decided (D8, D10). Static checks since M2a and M2b (contract rules E401 to E404, example
+and spec checks; [docs/effects.md](docs/effects.md) sections 5 and 7); running examples and specs
+is M3.
 
 ### 10.1 Contracts
 
@@ -437,9 +444,10 @@ section 7.
 ## 12. Toolchain commands
 
 Status: decided (the command list, plus `beak merge` by D10); flags proposed. Implemented so far
-(M1a, M1b, M2a): `beak check` (syntax, the sidecar check, names and types; not yet effects and
-contracts; `--json`, `--dump-ast`, `--dump-types`), `beak fmt`
-(`--check`, `--stdout`), `beak show` (`--ids`, `--node`; not `--effects`), `beak sync` (`--json`),
+(M1a, M1b, M2a, M2b): `beak check` (syntax, the sidecar check, names and types, effects,
+contracts, the static checks of examples and specs; `--json`, `--dump-ast`, `--dump-types`),
+`beak fmt` (`--check`, `--stdout`), `beak show` (`--ids`, `--node`, `--effects`, `--json` with
+`--effects`), `beak sync` (`--json`),
 `beak edit` (`replace`, `insert_before`, `insert_after`, `delete`; it prints the edited file's
 type diagnostics after its reply), `beak explain`, `beak help` and
 `beak --version`; the other commands exit with code 2 and say they are not implemented yet.
@@ -476,10 +484,14 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 
 ## 13. Errors as data
 
-Status: proposed (P4 is decided). Implemented (M1a, M1b, M2a): the diagnostic format, the text and
-`--json` forms, all E1xx and E2xx codes with W221 and W222, E402, E403, E501, E502, E504, E505,
-E506, W508, W509, E801, E803 and E804; `beak explain` knows every code below, with a wrong and a
-right example for each checked one, and says which milestone will check the others. Type errors
+Status: proposed (P4 is decided). Implemented (M1a, M1b, M2a, M2b): the diagnostic format, the
+text and `--json` forms, all E1xx, E2xx, E3xx and E4xx codes with W221, W222 and W305, E501, E502,
+E504, E505, E506, W508, W509, E801, E803 and E804; `beak explain` knows every code below, each with
+an explanation and a wrong and a right example, and says which milestone checks it. The full
+catalog is [docs/errors.md](docs/errors.md), generated from the code table. `beak check` reports a
+file's diagnostics in checking order (syntax; names and types; effects; contracts; examples and
+specs), each group by position, and a definition with type errors gets no effect or contract
+diagnostics. Effect errors carry a fix that rewrites the signature (E301, E304, W305; E303 for a typo). Type errors
 carry fixes where they are mechanical: a conversion, a missing match arm with an obvious body, a
 qualified case name, a field or name typo, `let _=`, `let` to `var`, deleting an unreachable arm.
 
@@ -647,7 +659,10 @@ Status: proposed.
   errors as data, `beak check`, `beak explain`. Split in two: **M2a** (done): name resolution,
   types, generics, refinements, match exhaustiveness, the E2xx codes with fixes, the prelude
   table, `beak check --dump-types` ([docs/types.md](docs/types.md)); every example type-checks
-  with zero errors. **M2b**: effects (E3xx), contract rules (E401, E404), spec and example checks.
+  with zero errors. **M2b** (done): effects (E3xx, W305) with signature fixes, contract rules
+  (E401, E404), the task and channel rules, spec and example checks, `beak show --effects`, the
+  error catalog ([docs/effects.md](docs/effects.md), [docs/errors.md](docs/errors.md)); every
+  example checks with zero diagnostics.
 - **M3**: IR, reference interpreter, `beak test` (examples, specs, fakes, seeded scheduler), first
   benchmark tasks.
 - **M4**: Python emitter and prelude. **M5**: Go emitter. **M6**: C# emitter; conformance suite
@@ -656,6 +671,15 @@ Status: proposed.
   teaching-cost measurement.
 - **M8**: full benchmark run against plain Go, Python and C#; write up the results.
 - **M9**: interop (calling target libraries and being called by them), more targets.
+
+**Later** (ideas, not planned in any milestone):
+
+- **Permissions from effects.** A module's inferred effects (`beak show --effects`) say exactly
+  what it may touch: `db.read` but not `db.write`, no `http`, no `fs`. A tool could derive
+  deployment and permission configuration from them (a read-only database role, no outgoing
+  network, no file system access), so the code and its permissions cannot drift. It would need a
+  mapping from effects to each platform's permission model and finer effects (which table, which
+  host) than v1 has.
 
 ## 19. Open items
 
@@ -768,3 +792,37 @@ described here until the owner decides; details in [docs/types.md](docs/types.md
 30. **Refinements in `Fn` types and nested values.** A function value whose parameter types carry
     refinements is not checked against them (no variance rules); a value flowing into
     `List<Qty>` from `List<Int>` gets one runtime check of the whole value. Proposed: keep for v1.
+
+Found while building the M2b effect and contract checks (2026-12-18). The checker implements the
+behavior described here until the owner decides; details in [docs/effects.md](docs/effects.md):
+
+31. **Effects of function values.** A function value with effects that goes where a `Fn` type
+    does not allow them (a lambda that reads the database passed to a parameter typed
+    `Fn(Str)->Bool`) is reported as `E301` without a fix, since either side may be wrong. A new
+    code would separate it from "the body uses an undeclared effect". Proposed: keep `E301`.
+32. **A lambda's effects count where it is written**, whether or not it is ever called (a lambda
+    stored in a `let` and never called still makes its function declare the effect). This keeps
+    the rule local and simple. Proposed: keep.
+33. **The E301 fix never widens `needs`.** When the missing effect is outside the module's
+    `needs`, the fix still edits the signature, the message says the needs line forbids it, and
+    the fixed file reports `E302`. Widening a cap should be a decision, not a mechanical fix.
+    Proposed: keep.
+34. **Report order and cascades.** `beak check` groups a file's diagnostics by phase (names and
+    types; effects; contracts; examples and specs, where `E215`, `E216` and `E219` go), then by
+    position, and leaves out effect and contract diagnostics for a definition with type errors,
+    and `E301`/`W305` for a signature with an unknown effect. Proposed: keep.
+35. **Effects inside other types** (`List<Fn(Int)->Int!{db.read}>`, a record field of a `Fn`
+    type read and called) are carried but not compared when values flow; only a `Fn` value
+    flowing directly into a `Fn` type is. Proposed: keep for v1.
+36. **E404 is narrow on purpose**: constants, a refined number compared with a constant, and
+    `not`/`and`/`or` of those. `req len(xs)>0 and len(xs)==0` is not caught. Proposed: keep (no
+    theorem prover, spec 10.2).
+37. **W305 and parents.** A declared parent (`!{db}`) is used when any child is, so a function
+    declaring `db` that only reads gets no warning to narrow it to `db.read`. An effect used only
+    in a contract gets both `E401` and `W305`. Proposed: keep; a "narrow it" hint can follow.
+38. **`beak explain` for runtime and build codes** (E6xx, E7xx, E802, E901) gives illustrative
+    wrong and right examples (some are commands, not programs); they are not checked programs.
+    Proposed: keep.
+39. **Fakes without a constructor.** `env`, `log`, `http` and `task` have default fakes (spec 10.4)
+    but no prelude function to replace them, so `given env=...` can only be a type error today.
+    Proposed: add `fake_env(Map<Str,Str>)` with M3 if examples need it.

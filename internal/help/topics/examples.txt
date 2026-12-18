@@ -9,4 +9,7 @@ Beak examples and specs
     expect property(a,b)
 
 Tables build record lists in given and expect lines: `given evs=Event[order,at]` followed by
-indented rows `"A-1",10`. Running them (beak test) arrives in M3. See spec.md section 10.
+indented rows `"A-1",10`. Example and spec names are unique per file (E207); forall parameters
+need a generator (no Fn, Chan or Task: E219), and generated values satisfy their refinements.
+Effects need no declaration here: fakes serve them. Running them (beak test) arrives in M3. See
+spec.md section 10 and docs/effects.md section 7.

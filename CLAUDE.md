@@ -1,6 +1,6 @@
 # CLAUDE.md: rules for agents working on Beak
 
-Beak is an agent-first language whose toolchain compiles `.beak` to Go, Python and C#. See `spec.md` (v0.2). Status: M1a, M1b and M2a done (lexer, parser, AST, `beak fmt`, the id sidecar with `beak show --ids` and `beak sync`, a first `beak edit`, and `beak check` with names and types, `docs/types.md`); M2b (effects, contracts) is next; see `docs/architecture.md`.
+Beak is an agent-first language whose toolchain compiles `.beak` to Go, Python and C#. See `spec.md` (v0.2). Status: M1a, M1b, M2a and M2b done (lexer, parser, AST, `beak fmt`, the id sidecar with `beak show --ids` and `beak sync`, a first `beak edit`, and `beak check` with names, types, effects and contracts, `docs/types.md`, `docs/effects.md`); M3 (the reference interpreter) is next; see `docs/architecture.md`.
 
 ## Public-repo rule (most important)
 
@@ -19,7 +19,7 @@ Mentioning Corvid (the public dashboard this is built with) is fine.
 
 - License: Apache-2.0 (`LICENSE`, `NOTICE`). Do not add code under another license.
 - The toolchain is written in Go 1.26 (`go.mod`, module `github.com/jhalek90/beak`), standard library only: no third-party modules.
-- Layout: `spec.md`; `docs/` (`grammar.md`, `format.md`, `ids.md`, `edit-protocol.md`, `types.md`, `cheatsheet.md`, `decisions.md`, `experiments/`); `examples/` (reference programs in the final syntax); `cmd/beak/` (the CLI); `internal/` (`lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit`, `types`); `testdata/` (lexer, parser, formatter and type-checker goldens); `dist/` (generated per target, COMMITTED, never hand-edited); `tests/`. In Beak projects: `beak.toml`, `src/*.beak`, `.beak/ids/` (id sidecar, COMMITTED) and `.beak/cache/` (ignored).
+- Layout: `spec.md`; `docs/` (`grammar.md`, `format.md`, `ids.md`, `edit-protocol.md`, `types.md`, `effects.md`, `errors.md`, `cheatsheet.md`, `decisions.md`, `experiments/`); `examples/` (reference programs in the final syntax); `cmd/beak/` (the CLI); `internal/` (`lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit`, `types`); `testdata/` (lexer, parser, formatter and type-checker goldens); `dist/` (generated per target, COMMITTED, never hand-edited); `tests/`. In Beak projects: `beak.toml`, `src/*.beak`, `.beak/ids/` (id sidecar, COMMITTED) and `.beak/cache/` (ignored).
 
 ## Language conventions
 
@@ -57,7 +57,9 @@ Legitimate hits (for example this list, or the word "vendor" in a rule) are fine
 - Fuzz: `go test ./internal/parser -run '^$' -fuzz FuzzParse -fuzztime 60s` (likewise `./internal/format` `FuzzFormat`, `./internal/ids` `FuzzSync`); a failing input lands in the package's `testdata/fuzz/` and is committed with the fix. Bench: `go test ./internal/parser ./internal/format -run '^$' -bench . -benchmem`.
 - Sidecars and `beak sync`/`show --ids`/`edit` need a `beak.toml` at or above the file; `examples/` has none, so it has no sidecars. To try ids on the examples, copy them into a temporary project (a dir with `beak.toml` and `src/`).
 - `internal/help/topics/cheatsheet.md` is a copy of `docs/cheatsheet.md` (Go embed cannot reach `docs/`); copy it over when the cheat sheet changes (`TestCheatsheetInSync` fails otherwise).
-- New E-codes go in `internal/diag/codes_eNxx.go` (one file per range) and in `spec.md` section 13; see `docs/architecture.md`. Warnings share the number space with errors (W221 follows E220), and a code checked by the current milestone needs an explanation with a wrong and a right example (`TestCodes`).
+- New E-codes go in `internal/diag/codes_eNxx.go` (one file per range) and in `spec.md` section 13; see `docs/architecture.md`. Warnings share the number space with errors (W221 follows E220), and every code needs an explanation with a wrong and a right example (`TestCodes`).
 - Type checker goldens: `go test ./internal/types -update` rewrites `testdata/types/` (invalid programs to JSON diagnostics, valid programs and examples to `--dump-types` output); review the diff. Test programs there must be canonical. Every example must type-check with no diagnostics (`TestExamplesTypeCheck`). Fuzz with `go test ./internal/types -run '^$' -fuzz FuzzCheck -fuzztime 60s`.
 - The prelude's signatures are one table, `internal/types/prelude.txt` (Beak declaration syntax, parsed once); change prelude functions there and in `docs/types.md` section 7. Prelude type parameters named `N` and `O` are the number and ordered constraints.
 - Names experiment (`docs/experiments/names/REPORT.md`): Beak's type, keyword and prelude names are already 1 token (o200k/cl100k), so shortening (`Tcn`, `Fl`) saves nothing; only `Str` (2 tokens in `:Str`) beats its longer form `String`. Re-measure with `docs/experiments/names/tools/measure_names.py` before renaming for tokens.
+- `docs/errors.md` is generated from the code table in `internal/diag`: after adding or changing a code's `Info`, run `go test ./internal/diag -update` (`TestErrorsDoc` fails otherwise).
+- Effects are recorded during type checking (`useEff` in `internal/types`), not in a separate pass: a new construct that calls something or touches a channel must call `useEff`, or its effects go unchecked. `docs/effects.md` has the effect table; `TestEffectTableInSync` ties it to `prelude.txt`. `diag.Phase` decides a code's report group (types, effects, contracts, examples/specs).

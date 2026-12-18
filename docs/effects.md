@@ -3,7 +3,7 @@
 Status: **proposed**. This is how `internal/types` checks effects (spec.md section 8), the task
 and channel rules (section 9), contracts (10.1) and the static side of examples and specs
 (10.3 to 10.5). Running examples and specs is M3. Open questions found while building it are
-items 31 to 38 of spec.md section 19. The full list of codes is [errors.md](errors.md).
+items 31 to 39 of spec.md section 19. The full list of codes is [errors.md](errors.md).
 
 ## 1. The effects
 

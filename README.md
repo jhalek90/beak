@@ -6,7 +6,7 @@ Beak does not aim to replace those languages. It aims to replace how agents writ
 
 ## Status
 
-Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b and M2a): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors and **name and type errors** (generics, refinement types, match exhaustiveness) with suggested fixes ([docs/types.md](docs/types.md)). Effects and contracts (M2b), the interpreter and the code generators are not built yet. Each spec section says whether it is decided, proposed or open.
+Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b, M2a and M2b): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors, **name and type errors** (generics, refinement types, match exhaustiveness; [docs/types.md](docs/types.md)) and **effect and contract errors** (undeclared or unused effects, module `needs` caps, impure or always-false contracts, task and channel rules; [docs/effects.md](docs/effects.md)) with suggested fixes. `beak show --effects` prints what each function and module may touch. Every error code is in [docs/errors.md](docs/errors.md). The interpreter and the code generators are not built yet. Each spec section says whether it is decided, proposed or open.
 
 ## Build and try it
 
@@ -18,6 +18,7 @@ bin/beak check examples/*.beak         # 0 errors, exit code 0
 bin/beak check --json examples         # diagnostics as JSON lines (a directory is searched)
 bin/beak check --dump-ast examples/plan.beak
 bin/beak check --dump-types examples/retry.beak   # inferred types and runtime refinement checks
+bin/beak show --effects examples/ingest.beak      # each function's effects, the module's inferred effects
 bin/beak explain E107                  # what an error code means, with an example
 bin/beak help                          # commands and help topics; beak help cheatsheet
 ```
@@ -35,6 +36,14 @@ applies as they are:
 
 ```
 {"code":"E211","file":"src/steps.beak","at":"#i","msg":"match is not exhaustive: no arm for Packed, Shipped","expected":"Packed | Shipped","fix":[{"op":"insert_after","id":"j","text":"Packed->()\nShipped->()"}],"sum":"316020dd"}
+```
+
+Effects are part of the signature. A function that reads the database without declaring it gets
+`E301`, and its fix rewrites the signature (send `sum` and `fix` to `beak edit` as a batch; the
+file then checks clean):
+
+```
+{"code":"E301","file":"src/stock.beak","at":"#5","msg":"effect db.read used but not declared: db.has has it; add it to the signature of on_hand","expected":"!{db.read}","got":"pure","fix":[{"op":"replace","id":"3","text":"fn on_hand(sku:Str)->Result<Bool,Str>!{db.read}\n  intent \"Is the item stocked\"\n  db.has(\"items\",sku)"}],"sum":"0ec8141b"}
 ```
 
 ### Format, ids and edits

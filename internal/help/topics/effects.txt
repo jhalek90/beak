@@ -1,5 +1,16 @@
 Beak effects
 
-A function lists its effects last on the signature line: fn save(o:Order)->Unit!{db.write}.
-Without `!{...}` a function is pure. A module's `needs` line is an optional cap; `needs none`
-makes the whole module pure. Effect checks arrive in M2. See spec.md section 8.
+A function lists its effects last on the signature line: fn save(o:Order)->Result<Unit,Str>!{db.write}.
+Without `!{...}` a function is pure. The effects: fs (fs.read, fs.write), db (db.read,
+db.write), http, clock, random, env, log, task; a parent covers its children.
+
+The signature is the source of truth. The body may use only declared effects (E301, with a fix
+that edits the signature); a declared effect the body never uses is W305. Using an effect means
+calling a prelude or user function that has it, calling a Fn value whose type has it
+(f:Fn(Int)->Int!{db.read}), writing a lambda whose body uses it, or for task: spawn, select, a
+channel operation, for x in ch. map, filter and the other prelude higher-order functions take the
+effects of their function argument. A spawned call's effects must be within the caller's (E304).
+
+A module's `needs` line is an optional cap (E302); `needs none` makes the whole module pure.
+Without it, `beak show FILE --effects` prints the inferred effects. Contracts must be pure (E401).
+Examples and specs run on fakes: `given db=memdb({"t":["k"]})`. See docs/effects.md.

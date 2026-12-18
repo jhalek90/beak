@@ -1,5 +1,8 @@
 Beak contracts
 
 After `intent`, a function may have `req cond` lines (preconditions) and then `ens cond` lines
-(postconditions; `result` is the return value). Contracts may call only pure functions.
-Refinement types are contracts on values. Checks arrive in M2 and M3. See spec.md section 10.
+(postconditions; `result` is the return value, or the Ok/Some value for a function returning
+Result/Opt). Both are Bool (E402); `result` only in ens (E403); req, ens and result are reserved.
+Contracts may call only pure functions (E401). A contract that simple constant analysis proves
+false is E404 (req n<0 for n:Int{>=1}). A failing contract traps at run time (E613, E614).
+Refinement types are contracts on values. See spec.md section 10 and docs/effects.md section 5.

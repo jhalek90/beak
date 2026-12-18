@@ -1,7 +1,8 @@
 # Beak typing rules (M2a)
 
 Status: **proposed**. This is how `internal/types` checks a program; it makes spec.md sections 7
-(types) and 10.2 (refinements) precise. Effects and contract rules (E3xx, E401, E404) are M2b.
+(types) and 10.2 (refinements) precise. Effects and contract rules (E3xx, E401, E404) are M2b,
+in [effects.md](effects.md).
 Open questions found while building it are items 21 to 30 of spec.md section 19.
 
 `beak check` runs it on every file that parses. `beak check --dump-types FILE` prints what it
@@ -81,7 +82,7 @@ Local, bidirectional, first order:
    checked when the variable is bound (E202, E218).
 4. A variable that ends a function unbound in the type of a `let`, `var` or `given` is E208
    ("give it with a typed let"). There is no let-polymorphism, no higher-rank type and no
-   subtyping besides refinements. Effects in `Fn` types are not unified in M2a (M2b checks them).
+   subtyping besides refinements. Effects in `Fn` types are not unified; the effect check compares them ([effects.md](effects.md) section 3).
 5. Prelude functions may be **overloaded** (`len` on `List`, `Str`, `Map`): candidates are chosen
    by argument count, then by the head of the first argument's type. User functions cannot be.
 
