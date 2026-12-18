@@ -119,9 +119,10 @@ Status: decided (D2 as amended by D5); formats proposed.
 ### 5.2 Which nodes have ids
 
 The module header, each `use` line, each top-level definition (type, enum, function, example,
-spec), each record field and enum case, each `req` and `ens` line, each statement at any depth, each
-`match` and `select` arm, each `given`, `expect` and `forall` line, and each table row. Notes
-(`--`) have no id; they belong to the next node (D7) and move with it.
+spec), each record field and enum case, each function `intent` line, each `req` and `ens` line,
+each statement at any depth, each `match` and `select` arm, each `given`, `expect` and `forall`
+line, and each table row. Notes (`--`) have no id; they belong to the next node (D7) and move with
+it.
 
 ### 5.3 Sidecar format (proposed; implemented in M1b, details in [docs/ids.md](docs/ids.md))
 
@@ -694,12 +695,13 @@ behavior described here until the owner decides:
 15. **Files outside a project.** A sidecar path is relative to the directory with `beak.toml`.
     Without one, `beak fmt` only formats, and `beak sync`, `beak show --ids` and `beak edit` refuse
     the file (exit 4). So `examples/` has no sidecars. Proposed: keep.
-16. **Nodes without ids.** Function `intent` lines are part of their function and have no id.
-    Decided by the owner (2026-12-17): cases of a one-line enum (`enum Step=A|B`) and inline match
-    arms do have ids, as section 5.2 says; their ids follow the line's own id in source order in
-    the edit view, and `beak edit` refuses ops on them (`E506`, replace their line's node). An enum
-    without payloads whose cases carry notes stays in the one-case-per-line form so the notes keep
-    their place. Proposed: keep.
+16. **Nodes without ids.** Decided by the owner (2026-12-17): cases of a one-line enum
+    (`enum Step=A|B`) and inline match arms have ids, as section 5.2 says; their ids follow the
+    line's own id in source order in the edit view, and `beak edit` refuses ops on them (`E506`,
+    replace their line's node). Function `intent` lines have ids too (kind `intent`). The module's
+    `intent` and `needs` lines still have none (they belong to the module header). An enum without
+    payloads whose cases carry notes stays in the one-case-per-line form so the notes keep their
+    place. Proposed: keep.
 17. **`beak check` and a missing sidecar.** Decided by the owner (2026-12-17): for a file inside a
     project, `beak check` reports a missing sidecar as warning `W509` (a new file passes until its
     first sync), a corrupt one as `E505` and a stale one as `E501` (errors, "run beak sync").

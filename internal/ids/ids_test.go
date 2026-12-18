@@ -71,21 +71,23 @@ func TestFreshIDs(t *testing.T) {
 	s := fresh(t, base)
 	want := `beak-ids 1
 sum ` + Sum(base) + `
-next f
+next h
 1 0 module ` + Fingerprint("module shop") + ` shop
 2 1 type ` + Fingerprint("type Item") + ` Item
 3 1.0 field ` + Fingerprint("name:Str") + ` name
 4 1.1 field ` + Fingerprint("qty:Int") + ` qty
 5 2 fn ` + Fingerprint("fn total(items:List<Item>)->Int") + ` total
-6 2.0 let ` + Fingerprint("let qs=items|>map(.qty)") + ` qs
-7 2.1 expr ` + Fingerprint("sum(qs)") + `
-8 3 fn ` + Fingerprint("fn count(items:List<Item>)->Int") + ` count
-9 3.0 expr ` + Fingerprint("len(items)") + `
-a 4 example ` + Fingerprint(`example "two items"`) + `
-b 4.0 given ` + Fingerprint("given xs=Item[name,qty]") + ` xs
-c 4.0.0 row ` + Fingerprint(`"a",1`) + `
-d 4.0.1 row ` + Fingerprint(`"b",2`) + `
-e 4.1 expect ` + Fingerprint("expect total(xs)==3") + `
+6 2.0 intent ` + Fingerprint(`intent "Sum quantities"`) + `
+7 2.1 let ` + Fingerprint("let qs=items|>map(.qty)") + ` qs
+8 2.2 expr ` + Fingerprint("sum(qs)") + `
+9 3 fn ` + Fingerprint("fn count(items:List<Item>)->Int") + ` count
+a 3.0 intent ` + Fingerprint(`intent "Count items"`) + `
+b 3.1 expr ` + Fingerprint("len(items)") + `
+c 4 example ` + Fingerprint(`example "two items"`) + `
+d 4.0 given ` + Fingerprint("given xs=Item[name,qty]") + ` xs
+e 4.0.0 row ` + Fingerprint(`"a",1`) + `
+f 4.0.1 row ` + Fingerprint(`"b",2`) + `
+g 4.1 expect ` + Fingerprint("expect total(xs)==3") + `
 `
 	if got := s.Text(); got != want {
 		t.Errorf("sidecar:\n%s\nwant:\n%s", got, want)
@@ -125,11 +127,11 @@ func TestSyncAddNode(t *testing.T) {
 			t.Errorf("%s: id %s became %s", line, before[line], after[line])
 		}
 	}
-	if after["let n=len(items)"] != "f" || len(rep.New) != 1 || len(rep.Lost) != 0 {
+	if after["let n=len(items)"] != "h" || len(rep.New) != 1 || len(rep.Lost) != 0 {
 		t.Errorf("new node: id %q, report %+v", after["let n=len(items)"], rep)
 	}
-	if s.Next != 16 {
-		t.Errorf("next is %d, want 16", s.Next)
+	if s.Next != 18 {
+		t.Errorf("next is %d, want 18", s.Next)
 	}
 }
 
@@ -151,7 +153,7 @@ func TestSyncRemoveNode(t *testing.T) {
 	// removing then adding never reuses the lost id
 	again := strings.Replace(edited, "  sum(items|>map(.qty))\n", "  let ws=items\n  sum(items|>map(.qty))\n", 1)
 	after2, rep2, _ := sync(t, s, again)
-	if id := after2["let ws=items"]; lost[id] || id != "f" {
+	if id := after2["let ws=items"]; lost[id] || id != "h" {
 		t.Errorf("new node got id %q (lost: %v), report %+v", id, lost, rep2)
 	}
 }
@@ -208,7 +210,7 @@ func TestSyncInsertAndEdit(t *testing.T) {
 	if after["sum(qs)+z"] != before["sum(qs)"] {
 		t.Errorf("edited statement: %+v", rep)
 	}
-	if after["let z=0"] != "f" {
+	if after["let z=0"] != "h" {
 		t.Errorf("new statement got %q", after["let z=0"])
 	}
 }
@@ -234,8 +236,8 @@ func TestParseErrors(t *testing.T) {
 	cases := map[string]string{
 		"version":     strings.Replace(good, "beak-ids 1", "beak-ids 2", 1),
 		"sum":         strings.Replace(good, "sum ", "sum x", 1),
-		"next":        strings.Replace(good, "next f", "next 0", 1),
-		"id >= next":  strings.Replace(good, "next f", "next 5", 1),
+		"next":        strings.Replace(good, "next h", "next 0", 1),
+		"id >= next":  strings.Replace(good, "next h", "next 5", 1),
 		"duplicate":   strings.Replace(good, "\n4 1.1", "\n3 1.1", 1),
 		"bad path":    strings.Replace(good, " 1.1 ", " 1.x ", 1),
 		"orphan path": strings.Replace(good, " 1.1 ", " 9.1 ", 1),
@@ -261,7 +263,7 @@ func TestEditView(t *testing.T) {
 	if lines[0] != "-- src/shop.beak sum "+s.Sum {
 		t.Errorf("header %q", lines[0])
 	}
-	for _, want := range []string{"module shop #1", "  intent \"Synthetic module for sync tests\"", "  let qs=items|>map(.qty) #6", "    \"b\",2 #d"} {
+	for _, want := range []string{"module shop #1", "  intent \"Synthetic module for sync tests\"", "  intent \"Sum quantities\" #6", "  let qs=items|>map(.qty) #7", "    \"b\",2 #f"} {
 		if !strings.Contains(v, want+"\n") {
 			t.Errorf("edit view lacks %q:\n%s", want, v)
 		}
@@ -277,8 +279,8 @@ func TestEditView(t *testing.T) {
 	if strings.Join(plain, "\n") != r.Text {
 		t.Error("edit view minus ids is not the canonical text")
 	}
-	one, ok := NodeView("src/shop.beak", s.Sum, r, nodes, "8")
-	if !ok || !strings.HasSuffix(one, "fn count(items:List<Item>)->Int #8\n  intent \"Count items\"\n  len(items) #9\n") {
+	one, ok := NodeView("src/shop.beak", s.Sum, r, nodes, "9")
+	if !ok || !strings.HasSuffix(one, "fn count(items:List<Item>)->Int #9\n  intent \"Count items\" #a\n  len(items) #b\n") {
 		t.Errorf("node view:\n%s", one)
 	}
 	if _, ok := NodeView("src/shop.beak", s.Sum, r, nodes, "zz"); ok {
@@ -419,12 +421,12 @@ func TestInlineNodes(t *testing.T) {
 			t.Errorf("#%s %s: inline is %v", n.ID, n.Kind, n.Inline)
 		}
 	}
-	want := "1 0 module|2 1 enum|3 1.0 case|4 1.1 case|5 1.2 case|6 2 fn|7 2.0 let|8 2.0.0 arm|9 2.0.1 arm|a 2.0.2 arm|b 2.1 expr"
+	want := "1 0 module|2 1 enum|3 1.0 case|4 1.1 case|5 1.2 case|6 2 fn|7 2.0 intent|8 2.1 let|9 2.1.0 arm|a 2.1.1 arm|b 2.1.2 arm|c 2.2 expr"
 	if strings.Join(got, "|") != want {
 		t.Errorf("nodes:\n%s\nwant\n%s", strings.Join(got, "|"), want)
 	}
 	// an inline node's fingerprint is that of its own text as it stands in the block form
-	for _, c := range []struct{ id, text string }{{"3", "|Red"}, {"5", "|Blue"}, {"8", "Red->1"}, {"a", "Blue->3"}} {
+	for _, c := range []struct{ id, text string }{{"3", "|Red"}, {"5", "|Blue"}, {"9", "Red->1"}, {"b", "Blue->3"}} {
 		for _, n := range nodes {
 			if n.ID == c.id && n.FP != Fingerprint(c.text) {
 				t.Errorf("#%s: fingerprint %s, want that of %q", c.id, n.FP, c.text)
@@ -432,13 +434,13 @@ func TestInlineNodes(t *testing.T) {
 		}
 	}
 	v := EditView("src/paint.beak", s.Sum, r, nodes)
-	for _, line := range []string{"enum Color=Red|Green|Blue #2 #3 #4 #5\n", "  let n=match c|Red->1|Green->2|Blue->3 #7 #8 #9 #a\n"} {
+	for _, line := range []string{"enum Color=Red|Green|Blue #2 #3 #4 #5\n", "  let n=match c|Red->1|Green->2|Blue->3 #8 #9 #a #b\n"} {
 		if !strings.Contains(v, line) {
 			t.Errorf("edit view lacks %q:\n%s", line, v)
 		}
 	}
-	one, ok := NodeView("src/paint.beak", s.Sum, r, nodes, "9")
-	if !ok || !strings.HasSuffix(one, "  let n=match c|Red->1|Green->2|Blue->3 #7 #8 #9 #a\n") {
+	one, ok := NodeView("src/paint.beak", s.Sum, r, nodes, "a")
+	if !ok || !strings.HasSuffix(one, "  let n=match c|Red->1|Green->2|Blue->3 #8 #9 #a #b\n") {
 		t.Errorf("node view of an arm:\n%s", one)
 	}
 }
@@ -467,4 +469,14 @@ func TestSyncInlineNodes(t *testing.T) {
 		"|Red->1|Green->2|Blue->3", "|Blue->3|Red->1|Green->2", 1), all, 0)
 	check("inline match to block", strings.Replace(inlineSrc, "  let n=match c|Red->1|Green->2|Blue->3\n",
 		"  let n=match c\n    Red->1\n    Green->2\n    Blue->3\n", 1), all, 0)
+}
+
+// TestSyncIntent: a function's intent line has an id, and rewording it by hand keeps that id.
+func TestSyncIntent(t *testing.T) {
+	before, old := idsByLine(t, base)
+	edited := strings.Replace(base, `intent "Sum quantities"`, `intent "Add up the quantities"`, 1)
+	after, rep, _ := sync(t, old, edited)
+	if id := before[`intent "Sum quantities"`]; id == "" || after[`intent "Add up the quantities"`] != id || len(rep.New) != 0 || len(rep.Lost) != 0 {
+		t.Errorf("reworded intent: before %v after %v report %+v", before, after, rep)
+	}
 }

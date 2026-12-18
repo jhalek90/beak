@@ -32,13 +32,14 @@ These node kinds, with the `kind` word the sidecar uses:
 | `type`, `enum`, `fn`, `example`, `spec` | a top-level definition |
 | `field` | a record field (one line of a `type` block) |
 | `case` | an enum case, in the one-case-per-line form or inline in a one-line enum (`enum Step=A\|B`) |
+| `intent` | a function's `intent` line (the first child of its `fn`) |
 | `req`, `ens` | a contract line |
 | `let`, `var`, `set` (assignment), `expr` (expression statement, inline `if`/`match` included), `if` (block if statement), `match` (block match statement), `for`, `while`, `select`, `return`, `break`, `continue` | a statement, at any depth |
 | `arm` | a `match` arm, block or inline (`match x\|A->1\|B->2`), or a `select` arm |
 | `given`, `expect`, `forall` | a line of an example or spec |
 | `row` | a table row |
 
-Function `intent` lines, `else`/`else if` lines and notes have no ids. A note belongs to the next
+The module's `intent` and `needs` lines, `else`/`else if` lines and notes have no ids. A note belongs to the next
 node (D7) and moves with it.
 
 ## 3. Structural path
@@ -70,13 +71,15 @@ Format (text, `\n` line endings, deterministic, diff-friendly):
 ```
 beak-ids 1
 sum 10ee14af
-next 1b
+next 1d
 1 0 module 14bc ingest
 2 1 type 00a5 Reading
 3 1.0 field 71b9 key
 ...
-c 3.0 ens 4a0e
-d 3.1 var 52f1 written
+b 3 fn 2599 store_all
+c 3.0 intent 45d0
+d 3.1 ens 973f
+e 3.2 var 3528 written
 ```
 
 - Line 1: format version. Line 2: `sum`, the file checksum: the first 8 hex digits of the SHA-256
@@ -152,11 +155,17 @@ module ingest #1
 type Reading #2
   key:Str{len 1..64} #3
 ...
-  for r in rows #g
-    if r.at>now #h
-      rejected=rejected+1 #i
+fn store_all(rows:List<Reading>,now:Int{>=0})->Result<Tally,Str>!{db.read,db.write} #b
+  intent "Insert new keys, skip known keys, reject readings stamped after now" #c
+  -- on Ok, result is the Tally; on Err the contract does not apply
+  ens result.written+result.skipped+result.rejected==len(rows) #d
+  var written=0 #e
+...
+  for r in rows #h
+    if r.at>now #i
+      rejected=rejected+1 #j
     else if db.has("readings",r.key)?
-      skipped=skipped+1 #j
+      skipped=skipped+1 #k
 ```
 
 - The first line is a note naming the project-relative file and its checksum; an edit batch
@@ -173,9 +182,9 @@ type Reading #2
   an inline node, its whole line.
 - The edit view is for reading; `#` in a `.beak` file is `E102`.
 
-Cost: on the biggest example (`examples/ingest.beak`, 46 ids) the edit view is 811 tokens against
-674 for the plain text, 20% more (o200k_base, `docs/experiments/syntax/tools/count_tokens.py`);
-over all five examples 3899 against 3206 tokens, 22% more (the inline cases and arms add 30). Reading without ids costs nothing
+Cost: on the biggest example (`examples/ingest.beak`, 48 ids) the edit view is 819 tokens against
+674 for the plain text, 22% more (o200k_base, `docs/experiments/syntax/tools/count_tokens.py`);
+over all five examples 3964 against 3206 tokens, 24% more. Reading without ids costs nothing
 extra, which is why the ids live in a sidecar (D5).
 
 ## 7. Code
