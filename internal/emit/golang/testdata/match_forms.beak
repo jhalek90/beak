@@ -1,0 +1,27 @@
+module match_forms
+  intent "Dec literal patterns and guards that need statements"
+
+fn price(d:Dec)->Str
+  intent "Dec patterns compare by value"
+  match d
+    1.0d->"one"
+    2.50d->"two and a half"
+    _->"other"
+
+fn pick(o:Opt<Int>,limit:Int)->Str
+  intent "A guard with an inline match"
+  match o
+    Some(v) if match v|0->false|_->v<limit->"small"
+    Some(_)->"big or zero"
+    None->"none"
+
+example "dec patterns"
+  expect price(1.00d)=="one"
+  expect price(2.5d)=="two and a half"
+  expect price(3d)=="other"
+
+example "guard with statements"
+  expect pick(Some(3),5)=="small"
+  expect pick(Some(0),5)=="big or zero"
+  expect pick(Some(9),5)=="big or zero"
+  expect pick(None,5)=="none"

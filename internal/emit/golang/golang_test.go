@@ -334,3 +334,35 @@ func FuzzEmit(f *testing.F) {
 		}
 	})
 }
+
+// TestMatchForms runs testdata/match_forms.beak, the match forms the Python emitter does not
+// support yet (open items 56 and 67): Dec literal patterns and guards that need statements.
+func TestMatchForms(t *testing.T) {
+	e := goTarget(t)
+	p, err := conform.Load("testdata")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := emit.Config{Package: "forms", Version: version.Beak}
+	files, err := e.Emit(p, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files = append(files, e.Runtime(cfg)...)
+	dir := t.TempDir()
+	if err := conform.Write(dir, files); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.RunTests(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res) != 2 {
+		t.Errorf("%d results, want 2", len(res))
+	}
+	for _, r := range res {
+		if r.Outcome != "pass" {
+			t.Errorf("%s %q: %s\n%s", r.Kind, r.Name, r.Outcome, r.Detail)
+		}
+	}
+}
