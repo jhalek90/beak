@@ -1,0 +1,8 @@
+module dec_div_zero "dec_div_zero.beak"
+  intent "div by a zero Dec traps"
+  fn d(a:Dec,b:Dec)->Dec @4:1
+    intent "Divide"
+    body
+      return (prim div!E611!E612 a b 2) @6:3
+  example "divide by zero" @8:1
+    expect-eq (call d 1d 0.00d) 0d @9:3

@@ -1,0 +1,4 @@
+module spec_shrink_str "spec_shrink_str.beak"
+  intent "A failing spec shrinks a string"
+  spec "short strings" forall(s:Str) @4:1
+    expect (lt:Int{>=0} (prim len.str s) 2) @6:3

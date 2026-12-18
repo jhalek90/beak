@@ -1,0 +1,20 @@
+module refine_nested "refine_nested.beak"
+  intent "Refinements inside lists and record fields are checked"
+  record Line @6:1
+    field item:Str{len>=1}
+    field qty:Int{>=0}
+  fn qtys(xs:List<Int>)->List<Int{>=0}> @10:1
+    intent "As quantities"
+    body
+      return (check E615 List<Int{>=0}> xs) @12:3
+  fn line(item:Str,n:Int)->refine_nested.Line @14:1
+    intent "Build a line"
+    body
+      return (record refine_nested.Line item=item qty=(check E615 Int{>=0} n)) @16:3
+  example "valid" @18:1
+    expect-eq (call qtys (list:List<Int> 0 1)) (list:List<Int{>=0}> 0 1) @19:3
+    expect-eq (field qty (call line "a" 2)) 2 @20:3
+  example "list element traps" @22:1
+    expect-eq (call qtys (list:List<Int> 1 (neg:Int!E611 1))) (list:List<Int{>=0}>) @23:3
+  example "record field traps" @25:1
+    expect-eq (field qty (call line "a" (neg:Int!E611 2))) 0 @26:3

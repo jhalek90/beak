@@ -1,0 +1,11 @@
+module list_sort "list_sort.beak"
+  intent "sort is ascending; sort_by is stable"
+  record Item @4:1
+    field key:Int
+    field tag:Str
+  example "sorting" @8:1
+    given items:List<list_sort.Item> = (list:List<list_sort.Item> (record list_sort.Item key=2 tag="a") (record list_sort.Item key=1 tag="b") (record list_sort.Item key=2 tag="c") (record list_sort.Item key=1 tag="d")) @9:3
+    expect-eq (prim sort (list:List<Int> 3 (neg:Int!E611 1) 2)) (list:List<Int> (neg:Int!E611 1) 2 3) @14:3
+    expect-eq (prim sort (list:List<Float> 2.5f -1.0f)) (list:List<Float> -1.0f 2.5f) @15:3
+    expect-eq (prim map.list (prim sort_by items (lambda (it:list_sort.Item)->Int {return (field key it);})) (lambda (it_2:list_sort.Item)->Str {return (field tag it_2);})) (list:List<Str> "b" "d" "a" "c") @16:3
+    expect-eq (prim sort (list:List<Bool> true false)) (list:List<Bool> false true) @17:3

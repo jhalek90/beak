@@ -1,0 +1,14 @@
+module refine_arg "refine_arg.beak"
+  intent "A value flowing into a refined parameter is checked at run time"
+  fn need(q:Int{>=0})->Int @6:1
+    intent "Take a quantity"
+    body
+      return q @8:3
+  fn pass_on(n:Int)->Int @10:1
+    intent "Pass an unchecked Int"
+    body
+      return (call need (check E615 Int{>=0} n)) @12:3
+  example "valid passes" @14:1
+    expect-eq (call pass_on 3) 3 @15:3
+  example "negative traps" @17:1
+    expect-eq (call pass_on (neg:Int!E611 1)) 0 @18:3

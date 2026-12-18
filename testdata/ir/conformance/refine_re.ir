@@ -1,0 +1,10 @@
+module refine_re "refine_re.beak"
+  intent "Pattern refinements are full matches"
+  fn sku(s:Str)->Str{re r"[A-Z]{2}-[0-9]+"} @6:1
+    intent "As a SKU"
+    body
+      return (check E615 Str{re r"[A-Z]{2}-[0-9]+"} s) @8:3
+  example "matches" @10:1
+    expect-eq (call sku "AB-12") "AB-12" @11:3
+  example "partial match is not enough" @13:1
+    expect-eq (call sku "xAB-12") "" @14:3

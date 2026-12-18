@@ -1,0 +1,28 @@
+module json_encode "json_encode.beak"
+  intent "json.encode of every kind of value"
+  enum Color @4:1
+    case 0 Red @4:12
+    case 1 Green @4:16
+  enum Shape @6:1
+    case 0 Dot @7:3
+    case 1 Box(w:Int,h:Int) @8:3
+  record Row @10:1
+    field id:Int
+    field price:Dec
+    field ratio:Float
+    field name:Str
+    field tags:List<Str>
+    field color:json_encode.Color
+    field note:Opt<Str>
+  example "encode" @19:1
+    given r:json_encode.Row = (record json_encode.Row id=1 price=12.50d ratio=0.5f name="a\"b" tags=(list:List<Str> "x") color=(case json_encode.Color.Green) note=(case Opt<Str>.None)) @20:3
+    expect-eq (prim json.encode r) "{\"id\":1,\"price\":12.50,\"ratio\":0.5,\"name\":\"a\\\"b\",\"tags\":[\"x\"],\"color\":\"Green\",\"note\":null}" @21:3
+    expect-eq (prim json.encode (map:Map<Str,Int> "b" 1 "a" 2)) "{\"a\":2,\"b\":1}" @22:3
+    expect-eq (prim json.encode (map:Map<Int,Str> 2 "x" 1 "y")) "[[1,\"y\"],[2,\"x\"]]" @23:3
+    expect-eq (prim json.encode (case json_encode.Shape.Box 2 3)) "{\"Box\":[2,3]}" @24:3
+    expect-eq (prim json.encode (list:List<json_encode.Shape> (case json_encode.Shape.Dot))) "[\"Dot\"]" @25:3
+    expect-eq (prim json.encode (case Opt<Int>.Some 3)) "3" @26:3
+    expect-eq (prim json.encode (case Result<Int,?>.Ok 1)) "{\"ok\":1}" @27:3
+    expect-eq (prim json.encode 1.0f) "1.0" @28:3
+    expect-eq (prim json.encode ()) "null" @29:3
+    expect-eq (prim json.encode "é<>") "\"é<>\"" @30:3

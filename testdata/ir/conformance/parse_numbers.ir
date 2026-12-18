@@ -1,0 +1,19 @@
+module parse_numbers "parse_numbers.beak"
+  intent "parse_int, parse_float and parse_dec give Opt"
+  fn map_text(o:Opt<Dec>)->Str @18:1
+    intent "Text of an optional Dec"
+    body
+      return (prim str o) @20:3
+  example "parsing" @4:1
+    expect-eq (prim parse_int "42") (case Opt<Int>.Some 42) @5:3
+    expect-eq (prim parse_int "+7") (case Opt<Int>.Some 7) @6:3
+    expect-eq (prim parse_int "-0") (case Opt<Int>.Some 0) @7:3
+    expect-eq (prim parse_int " 42") (case Opt<Int>.None) @8:3
+    expect-eq (prim parse_int "1e3") (case Opt<Int>.None) @9:3
+    expect-eq (prim parse_int "1_000") (case Opt<Int>.None) @10:3
+    expect-eq (prim parse_float "1.5") (case Opt<Float>.Some 1.5f) @11:3
+    expect-eq (prim parse_float "1e3") (case Opt<Float>.Some 1000.0f) @12:3
+    expect-eq (prim parse_float "abc") (case Opt<Float>.None) @13:3
+    expect-eq (prim parse_float "Inf") (case Opt<Float>.Some (div:Float 1.0f 0.0f)) @14:3
+    expect-eq (call map_text (prim parse_dec "12.50")) "Some(12.50)" @15:3
+    expect-eq (prim parse_dec "1e3") (case Opt<Dec>.None) @16:3

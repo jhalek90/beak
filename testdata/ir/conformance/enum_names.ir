@@ -1,0 +1,18 @@
+module enum_names "enum_names.beak"
+  intent ".name, Type.all, is and the text form of cases"
+  enum Step @4:1
+    case 0 Placed @4:11
+    case 1 Packed @4:18
+    case 2 Shipped @4:25
+  enum Verdict @6:1
+    case 0 Complete @7:3
+    case 1 Missing(steps:List<enum_names.Step>) @8:3
+  example "names" @10:1
+    expect-eq (list:List<enum_names.Step> (case enum_names.Step.Placed) (case enum_names.Step.Packed) (case enum_names.Step.Shipped)) (list:List<enum_names.Step> (case enum_names.Step.Placed) (case enum_names.Step.Packed) (case enum_names.Step.Shipped)) @11:3
+    expect-eq (prim map.list (list:List<enum_names.Step> (case enum_names.Step.Placed) (case enum_names.Step.Packed) (case enum_names.Step.Shipped)) (lambda (s:enum_names.Step)->Str {return (case-name s) @12:27;})) (list:List<Str> "Placed" "Packed" "Shipped") @12:3
+    expect-eq (case-name (case enum_names.Verdict.Missing (list:List<enum_names.Step> (case enum_names.Step.Shipped)))) "Missing" @13:3
+    expect (is Missing (case enum_names.Verdict.Missing (list:List<enum_names.Step> (case enum_names.Step.Shipped)))) @14:3
+    expect (not:Bool (is Missing (case enum_names.Verdict.Complete))) @15:3
+    expect-eq (prim str (case enum_names.Verdict.Missing (list:List<enum_names.Step> (case enum_names.Step.Placed) (case enum_names.Step.Shipped)))) "Missing([Placed,Shipped])" @16:3
+    expect-eq (prim str (case enum_names.Verdict.Complete)) "Complete" @17:3
+    expect (lt:enum_names.Step (case enum_names.Step.Placed) (case enum_names.Step.Shipped)) @18:3

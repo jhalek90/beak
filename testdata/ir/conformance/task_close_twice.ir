@@ -1,0 +1,10 @@
+module task_close_twice "task_close_twice.beak"
+  intent "A second close traps"
+  fn bad()->Unit!{task} @4:1
+    intent "Close twice"
+    body
+      let ch:Chan<Int> = (prim chan!{task} 1) @6:3
+      eval (prim close!{task} ch) @7:3
+      eval (prim close!{task} ch) @8:3
+  example "close twice" @10:1
+    expect-eq (call bad!{task}) () @11:3

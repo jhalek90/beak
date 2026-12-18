@@ -1,0 +1,10 @@
+module int_overflow_add "int_overflow_add.beak"
+  intent "Int addition traps on overflow"
+  fn add(a:Int,b:Int)->Int @4:1
+    intent "Add"
+    body
+      return (add:Int!E611 a b) @6:3
+  example "max plus zero is fine" @8:1
+    expect-eq (call add 9223372036854775807 0) 9223372036854775807 @9:3
+  example "max plus one traps" @11:1
+    expect-eq (call add 9223372036854775807 1) 0 @12:3

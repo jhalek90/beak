@@ -1,0 +1,17 @@
+module generics "generics.beak"
+  intent "Generic functions and types run with erased type arguments"
+  record Pair<A,B> @4:1
+    field left:A
+    field right:B
+  fn swap<A,B>(p:generics.Pair<A,B>)->generics.Pair<B,A> @8:1
+    intent "Swap the halves"
+    body
+      return (record generics.Pair<B,A> left=(field right p) right=(field left p)) @10:3
+  fn firsts<T>(xs:List<List<T>>)->List<T> @12:1
+    intent "First of each non-empty list"
+    body
+      return (prim flat_map xs (lambda (x:List<T>)->List<T> {return (prim slice.list x 0 1) @14:19;})) @14:3
+  example "generic" @16:1
+    expect-eq (call swap (record generics.Pair<Int,Str> left=1 right="a")) (record generics.Pair<Str,Int> left="a" right=1) @17:3
+    expect-eq (call firsts (list:List<List<Int>> (list:List<Int> 1 2) (list:List<Int>) (list:List<Int> 3))) (list:List<Int> 1 3) @18:3
+    expect-eq (call firsts (list:List<List<Str>> (list:List<Str> "a"))) (list:List<Str> "a") @19:3

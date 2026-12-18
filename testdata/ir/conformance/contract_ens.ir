@@ -1,0 +1,12 @@
+module contract_ens "contract_ens.beak"
+  intent "A failed ens traps with E614"
+  fn inc(n:Int)->Int @4:1
+    intent "Should add one but does not for 7"
+    ens E614 "result>n" @6:3
+      check (gt:Int result n)
+    body
+      return (cond (eq:Int n 7) n (add:Int!E611 n 1)) @7:3
+  example "valid" @9:1
+    expect-eq (call inc 1) 2 @10:3
+  example "broken postcondition" @12:1
+    expect-eq (call inc 7) 8 @13:3

@@ -1,0 +1,49 @@
+module order_events "order_events.beak"
+  intent "Group order events and give each order a verdict"
+  needs none
+  enum Step @5:1
+    case 0 Placed @5:11
+    case 1 Packed @5:18
+    case 2 Shipped @5:25
+    case 3 Delivered @5:33
+  record Event @7:1
+    field order:Str{len>=1}
+    field step:order_events.Step
+    field at:Int{>=0}
+  enum Verdict @12:1
+    case 0 Complete @13:3
+    case 1 Missing(steps:List<order_events.Step>) @14:3
+    case 2 Duplicates(steps:List<order_events.Step>) @15:3
+  record Report @17:1
+    field order:Str
+    field verdict:order_events.Verdict
+    field events:Int{>=1}
+  fn verdict(steps:List<order_events.Step>)->order_events.Verdict @22:1
+    intent "Duplicates win over missing steps; both list steps in Step order"
+    body
+      let dups:List<order_events.Step> = (prim filter.list (list:List<order_events.Step> (case order_events.Step.Placed) (case order_events.Step.Packed) (case order_events.Step.Shipped) (case order_events.Step.Delivered)) (lambda (s:order_events.Step)->Bool [steps] {return (gt:Int{>=0} (prim count steps s) 1) @24:32;})) @24:3
+      let missing:List<order_events.Step> = (prim filter.list (list:List<order_events.Step> (case order_events.Step.Placed) (case order_events.Step.Packed) (case order_events.Step.Shipped) (case order_events.Step.Delivered)) (lambda (s_2:order_events.Step)->Bool [steps] {return (not:Bool (in:List<order_events.Step> s_2 steps)) @25:35;})) @25:3
+      if (gt:Int{>=0} (prim len.list dups) 0) @26:3
+        return (case order_events.Verdict.Duplicates dups) @27:5
+      if (gt:Int{>=0} (prim len.list missing) 0) @28:3
+        return (case order_events.Verdict.Missing missing) @29:5
+      return (case order_events.Verdict.Complete) @30:3
+  fn summarize(events:List<order_events.Event>)->List<order_events.Report> @32:1
+    intent "One report per order, sorted by order"
+    ens E614 "len(result)<=len(events)" @34:3
+      check (le:Int{>=0} (prim len.list result) (prim len.list events))
+    body
+      return (prim values (prim map.map (prim group_by events (lambda (it:order_events.Event)->Str {return (field order it);})) (lambda (order:Str,evs:List<order_events.Event>)->order_events.Report {return (record order_events.Report order=order verdict=(call verdict (prim map.list evs (lambda (it_2:order_events.Event)->order_events.Step {return (field step it_2);}))) events=(check E615 Int{>=1} (prim len.list evs))) @38:24;}))) @36:3
+  fn lines(reports:List<order_events.Report>)->List<Str> @41:1
+    intent "One text line per report: order, verdict name, event count"
+    body
+      return (prim map.list reports (lambda (r:order_events.Report)->Str {return (format (field order r) " " (case-name (field verdict r)) " " (field events r)) @43:19;})) @43:3
+  example "complete and missing" @45:1
+    given evs:List<order_events.Event> = (list:List<order_events.Event> (record order_events.Event order="ORD-1001" step=(case order_events.Step.Placed) at=10) (record order_events.Event order="ORD-1002" step=(case order_events.Step.Placed) at=12) (record order_events.Event order="ORD-1001" step=(case order_events.Step.Packed) at=20) (record order_events.Event order="ORD-1001" step=(case order_events.Step.Shipped) at=30) (record order_events.Event order="ORD-1002" step=(case order_events.Step.Packed) at=31) (record order_events.Event order="ORD-1001" step=(case order_events.Step.Delivered) at=40)) @46:3
+    expect-eq (call summarize evs) (list:List<order_events.Report> (record order_events.Report order="ORD-1001" verdict=(case order_events.Verdict.Complete) events=4) (record order_events.Report order="ORD-1002" verdict=(case order_events.Verdict.Missing (list:List<order_events.Step> (case order_events.Step.Shipped) (case order_events.Step.Delivered))) events=2)) @53:3
+    expect-eq (call lines (call summarize evs)) (list:List<Str> "ORD-1001 Complete 4" "ORD-1002 Missing 2") @56:3
+  example "duplicates win" @58:1
+    given evs:List<order_events.Event> = (list:List<order_events.Event> (record order_events.Event order="ORD-1003" step=(case order_events.Step.Placed) at=1) (record order_events.Event order="ORD-1003" step=(case order_events.Step.Placed) at=2) (record order_events.Event order="ORD-1003" step=(case order_events.Step.Packed) at=3)) @59:3
+    expect-eq (call summarize evs) (list:List<order_events.Report> (record order_events.Report order="ORD-1003" verdict=(case order_events.Verdict.Duplicates (list:List<order_events.Step> (case order_events.Step.Placed))) events=3)) @63:3
+  spec "every event is counted exactly once" forall(evs:List<order_events.Event>) @65:1
+    expect-eq (prim sum.int!E611 (prim map.list (call summarize evs) (lambda (it:order_events.Report)->Int {return (field events it);}))) (prim len.list evs) @67:3

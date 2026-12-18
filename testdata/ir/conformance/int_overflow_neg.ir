@@ -1,0 +1,9 @@
+module int_overflow_neg "int_overflow_neg.beak"
+  intent "Negating the smallest Int traps"
+  fn neg(a:Int)->Int @4:1
+    intent "Negate"
+    body
+      return (neg:Int!E611 a) @6:3
+  example "negating min traps" @8:1
+    given low:Int = (sub:Int!E611 (neg:Int!E611 9223372036854775807) 1) @9:3
+    expect-eq (call neg low) 0 @10:3

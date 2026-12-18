@@ -1,0 +1,11 @@
+module dec_div "dec_div.beak"
+  intent "div rounds half to even at the given places"
+  example "rounding" @4:1
+    expect-eq (prim str (prim div!E611!E612 1.00d 3.00d 2)) "0.33" @5:3
+    expect-eq (prim str (prim div!E611!E612 2.5d 1d 0)) "2" @6:3
+    expect-eq (prim str (prim div!E611!E612 3.5d 1d 0)) "4" @7:3
+    expect-eq (prim str (prim div!E611!E612 -2.5d 1d 0)) "-2" @8:3
+    expect-eq (prim str (prim div!E611!E612 1d 8d 2)) "0.12" @9:3
+    expect-eq (prim str (prim div!E611!E612 3d 8d 2)) "0.38" @10:3
+    expect-eq (prim str (prim div!E611!E612 10d 4d 3)) "2.500" @11:3
+    expect-eq (prim str (prim div!E611!E612 -1d 3d 4)) "-0.3333" @12:3

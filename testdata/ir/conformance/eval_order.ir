@@ -1,0 +1,64 @@
+module eval_order "eval_order.beak"
+  intent "Operands keep their order when a later one needs statements (match, ?, block if)"
+  fn half(n:Int)->Result<Int,Str> @4:1
+    intent "Half of an even number"
+    body
+      return (cond (eq:Int (rem:Int!E612 n 2) 0) (case Result<Int,Str>.Ok (div:Int!E611!E612 n 2)) (case Result<Int,Str>.Err (format "odd " n))) @6:3
+  fn sum_halves(a:Int,b:Int)->Result<Int,Str> @8:1
+    intent "The first error wins, left to right"
+    body
+      let _t1:Result<Int,Str> = (call half a)
+      if (is Err _t1) @10:6
+        return (case Result<Int,Str>.Err (field error _t1)) @10:6
+      let _t3:Int = (field value _t1)
+      let _t2:Result<Int,Str> = (call half b)
+      if (is Err _t2) @10:15
+        return (case Result<Int,Str>.Err (field error _t2)) @10:15
+      return (case Result<Int,Str>.Ok (add:Int!E611 _t3 (field value _t2))) @10:3
+  fn pick(n:Int)->Int @12:1
+    intent "A match inside arithmetic"
+    body
+      decl _t1:Int
+      match n @14:6
+        arm 0 @14:13
+          set _t1 = 10 @14:13
+        arm 1 @14:19
+          set _t1 = 20 @14:19
+        arm _ @14:25
+          set _t1 = 30 @14:25
+      return (add:Int!E611 1 _t1) @14:3
+  fn guarded(n:Int)->Bool @16:1
+    intent "The right side of and runs only when the left holds"
+    body
+      var _t2:Bool = (ne:Int n 0)
+      if _t2
+        decl _t1:Bool
+        match (div:Int!E611!E612 100 n) @18:13
+          arm 1 @18:24
+            set _t1 = true @18:24
+          arm _ @18:32
+            set _t1 = false @18:32
+        set _t2 = _t1
+      return _t2 @18:3
+  fn first_trap(a:Int,b:Int)->Int @20:1
+    intent "The left operand traps first"
+    body
+      let _t2:Int = (div:Int!E611!E612 a b)
+      decl _t1:Int
+      match a @22:8
+        arm 0 @22:15
+          set _t1 = 1 @22:15
+        arm _ @22:20
+          set _t1 = 2 @22:20
+      return (add:Int!E611 _t2 _t1) @22:3
+  example "order" @24:1
+    expect-eq (call sum_halves 2 4) (case Result<Int,Str>.Ok 3) @25:3
+    expect-eq (call sum_halves 3 5) (case Result<Int,Str>.Err "odd 3") @26:3
+    expect-eq (call sum_halves 2 5) (case Result<Int,Str>.Err "odd 5") @27:3
+    expect-eq (call pick 1) 21 @28:3
+    expect-eq (call pick 7) 31 @29:3
+    expect (not:Bool (call guarded 0)) @30:3
+    expect (call guarded 100) @31:3
+    expect (not:Bool (call guarded 3)) @32:3
+  example "left trap first" @34:1
+    expect-eq (call first_trap 0 0) 1 @35:3

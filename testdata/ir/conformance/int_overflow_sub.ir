@@ -1,0 +1,9 @@
+module int_overflow_sub "int_overflow_sub.beak"
+  intent "Int subtraction traps on overflow"
+  fn sub(a:Int,b:Int)->Int @4:1
+    intent "Subtract"
+    body
+      return (sub:Int!E611 a b) @6:3
+  example "min minus one traps" @8:1
+    given low:Int = (call sub (neg:Int!E611 9223372036854775807) 1) @9:3
+    expect-eq (call sub low 1) 0 @10:3

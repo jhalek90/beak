@@ -1,0 +1,28 @@
+module json_decode "json_decode.beak"
+  intent "json.decode builds typed values and checks refinements"
+  record Reading @4:1
+    field key:Str{len 1..8}
+    field value:Float
+    field count:Int{>=0}
+    field note:Opt<Str>
+  fn parse(s:Str)->Result<List<json_decode.Reading>,Str> @10:1
+    intent "Decode readings"
+    body
+      return (prim json.decode <List<json_decode.Reading>> s) @12:3
+  fn ok(s:Str)->Bool @14:1
+    intent "Whether it decodes"
+    body
+      return (is Ok (call parse s)) @16:3
+  example "valid" @18:1
+    given r:Result<List<json_decode.Reading>,Str> = (call parse "[{\"key\":\"k1\",\"value\":1.5,\"count\":2}]") @19:3
+    expect-eq r (case Result<List<json_decode.Reading>,Str>.Ok (list:List<json_decode.Reading> (record json_decode.Reading key="k1" value=1.5f count=2 note=(case Opt<Str>.None)))) @20:3
+    expect (call ok "[{\"key\":\"k\",\"value\":1,\"count\":0,\"note\":\"n\",\"extra\":true}]") @21:3
+    expect (call ok "[]") @22:3
+  example "invalid" @24:1
+    expect (not:Bool (call ok "[{\"key\":\"\",\"value\":1.5,\"count\":2}]")) @25:3
+    expect (not:Bool (call ok "[{\"key\":\"k\",\"value\":1.5,\"count\":-1}]")) @26:3
+    expect (not:Bool (call ok "[{\"key\":\"k\",\"value\":1.5,\"count\":2.5}]")) @27:3
+    expect (not:Bool (call ok "[{\"key\":\"k\",\"value\":1.5}]")) @28:3
+    expect (not:Bool (call ok "[{\"key\":\"k\",")) @29:3
+    expect (not:Bool (call ok "{\"key\":\"k\"}")) @30:3
+    expect (not:Bool (call ok "[] []")) @31:3

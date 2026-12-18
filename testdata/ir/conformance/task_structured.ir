@@ -1,0 +1,20 @@
+module task_structured "task_structured.beak"
+  intent "A function waits for the tasks it spawned before it returns"
+  fn fill(ch:Chan<Int>)->Unit!{task} @4:1
+    intent "Send two values"
+    body
+      eval (prim send!{task} ch 1) @6:3
+      eval (prim send!{task} ch 2) @7:3
+  fn start(ch:Chan<Int>)->Unit!{task} @9:1
+    intent "Spawn and return without wait"
+    body
+      eval (spawn (fn fill) ch) @11:3
+  fn run()->List<Opt<Int>>!{task} @13:1
+    intent "After start returns, both values are there"
+    body
+      let ch:Chan<Int> = (prim chan!{task} 2) @15:3
+      eval (call start!{task} ch) @16:3
+      eval (prim close!{task} ch) @17:3
+      return (list:List<Opt<Int>> (prim recv!{task} ch) (prim recv!{task} ch) (prim recv!{task} ch)) @18:3
+  example "structured" @20:1
+    expect-eq (call run!{task}) (list:List<Opt<Int>> (case Opt<Int>.Some 1) (case Opt<Int>.Some 2) (case Opt<Int>.None)) @21:3

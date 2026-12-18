@@ -1,0 +1,16 @@
+module dec_scale "dec_scale.beak"
+  intent "Dec keeps its scale: + and - take the larger, * the sum"
+  fn total(a:Dec,b:Dec)->Dec @4:1
+    intent "Sum"
+    body
+      return (add:Dec!E611 a b) @6:3
+  example "scale rules" @8:1
+    expect-eq (prim str 12.50d) "12.50" @9:3
+    expect-eq (prim str (call total 1.5d 2.25d)) "3.75" @10:3
+    expect-eq (prim str (call total 1.50d 1.5d)) "3.00" @11:3
+    expect-eq (prim str (mul:Dec!E611 1.5d 1.25d)) "1.875" @12:3
+    expect-eq (prim str (sub:Dec!E611 2.00d 0.5d)) "1.50" @13:3
+    expect-eq (prim str -0.05d) "-0.05" @14:3
+    expect-eq (prim str (prim dec.int 12)) "12" @15:3
+    expect-eq 1.0d 1.00d @16:3
+    expect (gt:Dec 1.05d 1.0d) @17:3

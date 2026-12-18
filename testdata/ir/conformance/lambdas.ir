@@ -1,0 +1,21 @@
+module lambdas "lambdas.beak"
+  intent "Lambdas capture let bindings; named functions are values"
+  fn adder(n:Int)->Fn(Int)->Int @4:1
+    intent "A function adding n"
+    body
+      return (lambda (x:Int)->Int [n] {return (add:Int!E611 x n) @6:6;}) @6:3
+  fn twice(f:Fn(Int)->Int,x:Int)->Int @8:1
+    intent "Apply f two times"
+    body
+      return (call-value f (call-value f x)) @10:3
+  fn inc(x:Int)->Int @12:1
+    intent "Add one"
+    body
+      return (add:Int!E611 x 1) @14:3
+  example "function values" @16:1
+    given add5:Fn(Int)->Int = (call adder 5) @17:3
+    expect-eq (call-value add5 1) 6 @18:3
+    expect-eq (call twice add5 0) 10 @19:3
+    expect-eq (call twice (fn inc) 0) 2 @20:3
+    expect-eq (prim map.list (list:List<Int> 1 2) (fn inc)) (list:List<Int> 2 3) @21:3
+    expect-eq (prim map.list (list:List<Int> 1 2) (call adder 10)) (list:List<Int> 11 12) @22:3

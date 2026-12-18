@@ -1,0 +1,37 @@
+module fake_db "fake_db.beak"
+  intent "memdb lists known keys; insert, get, has and delete work in memory"
+  record Note @4:1
+    field text:Str
+  fn store(key:Str,text:Str)->Result<Bool,Str>!{db} @7:1
+    intent "Insert and read back"
+    body
+      let _t1:Result<Unit,Str> = (prim db.insert!{db.write} "notes" key (record fake_db.Note text=text))
+      if (is Err _t1) @9:3
+        return (case Result<Unit,Str>.Err (field error _t1)) @9:3
+      eval (field value _t1) @9:3
+      let _t2:Result<Opt<fake_db.Note>,Str> = (prim db.get!{db.read} "notes" key)
+      if (is Err _t2) @10:23
+        return (case Result<Opt<fake_db.Note>,Str>.Err (field error _t2)) @10:23
+      let back:Opt<fake_db.Note> = (field value _t2) @10:3
+      return (case Result<Bool,Str>.Ok (eq:Opt<fake_db.Note> back (case Opt<fake_db.Note>.Some (record fake_db.Note text=text)))) @11:3
+  fn known(key:Str)->Result<Bool,Str>!{db.read} @13:1
+    intent "Is the key there"
+    body
+      return (prim db.has!{db.read} "notes" key) @15:3
+  fn drop(key:Str)->Result<Bool,Str>!{db} @17:1
+    intent "Delete, then check"
+    body
+      let _t1:Result<Unit,Str> = (prim db.delete!{db.write} "notes" key)
+      if (is Err _t1) @19:3
+        return (case Result<Unit,Str>.Err (field error _t1)) @19:3
+      eval (field value _t1) @19:3
+      return (prim db.has!{db.read} "notes" key) @20:3
+  example "default is empty" @22:1
+    expect-eq (call known!{db.read} "a") (case Result<Bool,Str>.Ok false) @23:3
+  example "memdb keys" @25:1
+    given-fake db:Fake = (prim memdb (map:Map<Str,List<Str>> "notes" (list:List<Str> "a"))) @26:3
+    expect-eq (call known!{db.read} "a") (case Result<Bool,Str>.Ok true) @27:3
+    expect-eq (call known!{db.read} "b") (case Result<Bool,Str>.Ok false) @28:3
+    expect-eq (call store!{db} "b" "hi") (case Result<Bool,Str>.Ok true) @29:3
+    expect-eq (call known!{db.read} "b") (case Result<Bool,Str>.Ok true) @30:3
+    expect-eq (call drop!{db} "a") (case Result<Bool,Str>.Ok false) @31:3

@@ -1,0 +1,4 @@
+module spec_shrink_list "spec_shrink_list.beak"
+  intent "A failing spec shrinks a list to the shortest failing one"
+  spec "short lists" forall(xs:List<Int>) @4:1
+    expect (lt:Int{>=0} (prim len.list xs) 3) @6:3

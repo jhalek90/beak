@@ -1,0 +1,19 @@
+module float_format "float_format.beak"
+  intent "Float text: shortest round trip, .0 for integral values, exponent forms"
+  fn add(a:Float,b:Float)->Float @4:1
+    intent "Add"
+    body
+      return (add:Float a b) @6:3
+  example "text forms" @8:1
+    expect-eq (prim str 1.0f) "1.0" @9:3
+    expect-eq (prim str (call add 0.1f 0.2f)) "0.30000000000000004" @10:3
+    expect-eq (prim str 1e+21f) "1e+21" @11:3
+    expect-eq (prim str 1e+20f) "100000000000000000000.0" @12:3
+    expect-eq (prim str 1.5e+300f) "1.5e+300" @13:3
+    expect-eq (prim str 1e-07f) "1e-7" @14:3
+    expect-eq (prim str 1e-06f) "0.000001" @15:3
+    expect-eq (prim str 1.25e-07f) "1.25e-7" @16:3
+    expect-eq (prim str -2.5f) "-2.5" @17:3
+    expect-eq (prim str 123456.789f) "123456.789" @18:3
+    expect-eq (prim str 0.0f) "0.0" @19:3
+    expect-eq (prim str -0.0f) "-0.0" @20:3

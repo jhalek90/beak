@@ -1,0 +1,13 @@
+module big_arith "big_arith.beak"
+  intent "Big integers do not overflow; division truncates"
+  fn twice(x:Big)->Big @4:1
+    intent "Double"
+    body
+      return (mul:Big x 2n) @6:3
+  example "big values" @8:1
+    expect-eq (prim str (prim pow.big 2n 100)) "1267650600228229401496703205376" @9:3
+    expect-eq (call twice 9223372036854775807n) 18446744073709551614n @10:3
+    expect-eq (div:Big!E612 -7n 2n) -3n @11:3
+    expect-eq (rem:Big!E612 -7n 2n) -1n @12:3
+    expect-eq (prim str (prim big.int 5)) "5" @13:3
+    expect-eq (prim int.big!E617 12n) 12 @14:3

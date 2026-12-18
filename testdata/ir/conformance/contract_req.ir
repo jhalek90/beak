@@ -1,0 +1,12 @@
+module contract_req "contract_req.beak"
+  intent "A failed req traps with E613"
+  fn half(n:Int)->Int @4:1
+    intent "Half of a non-negative number"
+    req E613 "n>=0" @6:3
+      check (ge:Int n 0)
+    body
+      return (div:Int!E611!E612 n 2) @7:3
+  example "valid" @9:1
+    expect-eq (call half 4) 2 @10:3
+  example "caller breaks the contract" @12:1
+    expect-eq (call half (neg:Int!E611 4)) (neg:Int!E611 2) @13:3

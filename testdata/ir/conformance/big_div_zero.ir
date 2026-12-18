@@ -1,0 +1,8 @@
+module big_div_zero "big_div_zero.beak"
+  intent "Big division by zero traps"
+  fn d(a:Big,b:Big)->Big @4:1
+    intent "Divide"
+    body
+      return (div:Big!E612 a b) @6:3
+  example "divide by zero" @8:1
+    expect-eq (call d 1n 0n) 0n @9:3

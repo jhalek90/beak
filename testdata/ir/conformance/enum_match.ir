@@ -1,0 +1,40 @@
+module enum_match "enum_match.beak"
+  intent "match: payloads, guards, wildcards, several subjects, literal patterns"
+  enum Shape @4:1
+    case 0 Circle(r:Int) @5:3
+    case 1 Rect(w:Int,h:Int) @6:3
+    case 2 Empty @7:3
+  fn area(s:enum_match.Shape)->Int @9:1
+    intent "Area with pi taken as 3"
+    body
+      match s @11:3
+        arm Circle(r) @12:5
+          return (mul:Int!E611 (mul:Int!E611 3 r) r) @12:5
+        arm Rect(w,h) @13:5
+          guard (eq:Int w h)
+          return (mul:Int!E611 w w) @13:5
+        arm Rect(w_2,h_2) @14:5
+          return (mul:Int!E611 w_2 h_2) @14:5
+        arm Empty @15:5
+          return 0 @15:5
+  fn label(n:Int,s:Str)->Str @17:1
+    intent "Literal patterns, first matching arm wins"
+    body
+      match n s @19:3
+        arm 0 _ @20:5
+          return "zero" @20:5
+        arm -1 _ @21:5
+          return "minus one" @21:5
+        arm _ "x" @22:5
+          return "x" @22:5
+        arm _ _ @23:5
+          return "other" @23:5
+  example "arms" @25:1
+    expect-eq (call area (case enum_match.Shape.Circle 2)) 12 @26:3
+    expect-eq (call area (case enum_match.Shape.Rect 3 3)) 9 @27:3
+    expect-eq (call area (case enum_match.Shape.Rect 2 5)) 10 @28:3
+    expect-eq (call area (case enum_match.Shape.Empty)) 0 @29:3
+    expect-eq (call label 0 "x") "zero" @30:3
+    expect-eq (call label (neg:Int!E611 1) "y") "minus one" @31:3
+    expect-eq (call label 5 "x") "x" @32:3
+    expect-eq (call label 5 "y") "other" @33:3

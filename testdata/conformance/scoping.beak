@@ -1,0 +1,48 @@
+module scoping
+  intent "Block scoping, shadowing and closures made in loops keep their own values"
+
+type Span
+  from:Int
+  to:Int
+
+fn shadow(n:Int)->Int
+  intent "An inner let shadows the outer one only inside its block"
+  let x=n
+  if n>0
+    let x=n*10
+    let y=x+1
+    y
+  else
+    x
+
+fn after_block(n:Int)->Int
+  intent "The outer binding is visible again after the block"
+  let x=n
+  if n>0
+    let x=100
+    let _=x
+  x
+
+fn adders(ns:List<Int>)->List<Fn(Int)->Int>
+  intent "Each closure keeps the loop value it was made with"
+  var fs:List<Fn(Int)->Int> =[]
+  for n in ns
+    let k=n*2
+    fs=fs+[x=>x+k]
+  fs
+
+fn apply_all(fs:List<Fn(Int)->Int>,x:Int)->List<Int>
+  intent "Call every function on x"
+  fs|>map(f=>f(x))
+
+fn width(s:Span)->Int
+  intent "Fields named like target keywords"
+  s.to-s.from
+
+example "scoping"
+  expect shadow(3)==31
+  expect shadow(-2)==-2
+  expect after_block(7)==7
+  expect apply_all(adders([1,2,3]),10)==[12,14,16]
+  expect width(Span{from:2,to:9})==7
+  expect str(Span{from:1,to:2})==r"Span{from:1,to:2}"

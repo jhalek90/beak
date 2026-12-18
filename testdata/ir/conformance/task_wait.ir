@@ -1,0 +1,14 @@
+module task_wait "task_wait.beak"
+  intent "spawn gives a Task; wait gives its value"
+  fn slow(n:Int)->Int @4:1
+    intent "Sum up to n"
+    body
+      return (prim sum.int!E611 (prim range 0 (add:Int!E611 n 1))) @6:3
+  fn both(a:Int,b:Int)->Int!{task} @8:1
+    intent "Two tasks, waited in order"
+    body
+      let ta:Task<Int> = (spawn (fn slow) a) @10:3
+      let tb:Task<Int> = (spawn (fn slow) b) @11:3
+      return (add:Int!E611 (mul:Int!E611 (prim wait!{task} ta) 1000) (prim wait!{task} tb)) @12:3
+  example "values" @14:1
+    expect-eq (call both!{task} 3 4) 6010 @15:3

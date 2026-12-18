@@ -1,0 +1,12 @@
+module int_overflow_pow "int_overflow_pow.beak"
+  intent "pow on Int traps on overflow"
+  fn p(b:Int,e:Int{>=0})->Int @4:1
+    intent "Power"
+    body
+      return (prim pow.int!E611 b e) @6:3
+  example "two to the 62" @8:1
+    expect-eq (call p 2 62) 4611686018427387904 @9:3
+    expect-eq (call p (neg:Int!E611 2) 63) (sub:Int!E611 (neg:Int!E611 9223372036854775807) 1) @10:3
+    expect-eq (call p 7 0) 1 @11:3
+  example "two to the 63 traps" @13:1
+    expect-eq (call p 2 63) 0 @14:3

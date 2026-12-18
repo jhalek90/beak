@@ -1,0 +1,16 @@
+module map_ops "map_ops.beak"
+  intent "Map functions: get, put, remove, filter and map keep keys, entries"
+  example "maps" @4:1
+    given m:Map<Str,Int> = (map:Map<Str,Int> "a" 1 "b" 2) @5:3
+    expect-eq (prim get m "a") (case Opt<Int>.Some 1) @6:3
+    expect-eq (prim get m "z") (case Opt<Int>.None) @7:3
+    expect-eq (prim put m "c" 3) (map:Map<Str,Int> "a" 1 "b" 2 "c" 3) @8:3
+    expect-eq (prim put m "a" 9) (map:Map<Str,Int> "a" 9 "b" 2) @9:3
+    expect-eq (prim remove m "a") (map:Map<Str,Int> "b" 2) @10:3
+    expect-eq (prim remove m "z") m @11:3
+    expect-eq (prim len.map m) 2 @12:3
+    expect-eq (prim filter.map m (lambda (k:Str,v:Int)->Bool {return (gt:Int v 1) @13:27;})) (map:Map<Str,Int> "b" 2) @13:3
+    expect-eq (prim map.map m (lambda (k_2:Str,v_2:Int)->Str {return (format k_2 v_2) @14:24;})) (map:Map<Str,Str> "a" "a1" "b" "b2") @14:3
+    expect-eq (prim map.list (prim entries m) (lambda (it:Entry<Str,Int>)->Str {return (field key it);})) (list:List<Str> "a" "b") @15:3
+    expect-eq (prim map.list (prim entries m) (lambda (it_2:Entry<Str,Int>)->Int {return (field value it_2);})) (list:List<Int> 1 2) @16:3
+    expect (in:Map<Str,Int> "a" m) @17:3

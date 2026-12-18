@@ -16,10 +16,11 @@ import (
 	"github.com/jhalek90/beak/internal/help"
 	"github.com/jhalek90/beak/internal/parser"
 	"github.com/jhalek90/beak/internal/types"
+	"github.com/jhalek90/beak/internal/version"
 )
 
 // Version is the toolchain version.
-const Version = "0.0.0-m3"
+const Version = version.Beak
 
 // Exit codes (spec.md section 12).
 const (
@@ -61,7 +62,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return testCmd(args[1:], stdout, stderr)
 	case "run":
 		return runCmd(args[1:], stdout, stderr)
-	case "new", "build", "bench", "merge":
+	case "build":
+		return buildCmd(args[1:], stdout, stderr)
+	case "conformance":
+		return conformanceCmd(args[1:], stdout, stderr)
+	case "new", "bench", "merge":
 		fmt.Fprintf(stderr, "beak %s is not implemented yet (see spec.md section 18 for the milestones)\n", args[0])
 		return exitUsage
 	}
@@ -79,6 +84,8 @@ const usage = `Usage: beak COMMAND [ARGS]
   edit [FILE|-]                           apply a JSON batch of edits by node id
   test [PATH...] [--json] [--filter T]    run examples and specs on the reference interpreter
   run FILE FUNCTION [ARG...]              call one function and print its result
+  build [PATH...] [--target T] [--check]  emit dist/<target>/ (python; --dump-ir prints the IR)
+  conformance [--target T] [--filter T]   run the conformance suite on a target
   explain CODE                            explain a diagnostic code
   help [TOPIC]                            help pages
   --version                               print the version
