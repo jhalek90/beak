@@ -1,9 +1,9 @@
 # Beak grammar, syntax A (v0.2)
 
-Status: **proposed** for owner review. It writes down decisions D4 (style A), D6 (tight canonical
-format), D7 (comments) and D9 (literals) from [decisions.md](decisions.md) as a formal grammar.
-Where the grammar had to choose something the decisions leave open, the choice is marked
-*(proposed)* and listed in `spec.md` section 19.
+Status: **decided**. It writes down decisions D4 (style A), D6 (tight canonical format), D7
+(comments), D9 (literals) and D10 (the answers to the v0.2 open items) from
+[decisions.md](decisions.md) as a formal grammar. A few details no decision covers are still marked
+*(proposed)*; they stand until the owner changes them.
 
 The grammar is meant for a hand-written recursive-descent parser in Go. It is LL(1) except at the
 few places listed in [section 6](#6-lookahead). The lexer produces `NEWLINE`, `INDENT` and
@@ -115,7 +115,7 @@ One case does need the parser: when a type or type-parameter list closing with `
 When the parser expects the `>` that closes a `<...>` list and finds `>=`, it takes the `>` and
 leaves `=` (the way Java and Rust split `>>`). The formatter writes a space between any closing `>`
 and a following `=` (`let m:Map<Str,Int> ={}`, `type Box<T> =List<T>`) so the text never reads as a
-comparison *(proposed)*.
+comparison (D10).
 
 ### 2.5 Agent notes (D7)
 
@@ -170,10 +170,10 @@ line. Indentation works like Python's, with these rules:
 - **Pipelines:** a pipeline with three or more `|>` stages that is a whole statement, or the whole
   right side of `let`, `var`, an assignment or `return`, puts each stage on its own line, starting
   with `|>`, at the statement's indentation +2. Shorter pipelines, and pipelines inside other
-  expressions, stay on one line *(proposed threshold)*.
+  expressions, stay on one line (D10).
 - **Enums:** an enum whose cases have no payload is written on one line (`enum Step=A|B|C`); an enum
-  with any payload is written one case per line with a leading `|` *(proposed rule for "long
-  enums")*.
+  with any payload is written one case per line with a leading `|` (D10, the rule for D6's "long
+  enums").
 - **Tables** (section 4.9) are written one row per line. Nothing else spans lines: lists, maps,
   records and calls stay on one line however long they are (there is no line-width limit).
 - Order inside a function: `intent`, then `req` lines, then `ens` lines, then the body. Order in a
@@ -260,8 +260,8 @@ param    = LOWER ":" type ;
 
 - No `-> T` means the function returns `Unit`. Effects come last on the signature line (D8):
   `fn handle(r:Request)->Response!{db.read,db.write}`.
-- `intent` is optional on a function but the formatter keeps it first *(D7 says intent strings
-  describe functions; making it required is open)*.
+- `intent` is required on every function whose name does not start with `_`, and optional on
+  private ones (D10, `E220`, a check after parsing). The formatter keeps it first.
 - In `ens`, the name `result` is the return value. Contracts may call only pure functions (D8).
 
 ### 4.3 Statements
@@ -399,7 +399,7 @@ lambda_params = LOWER | WILD | "(" [ binder { "," binder } ] ")" ;
   a key of a `Map`, a substring of a `Str`.
 - `.name` on an enum value is the case name as `Str` (D9). Field access on an enum value works when
   every case has that field with the same type (`a.key` on `Action`).
-- **No explicit type arguments in expressions** *(proposed)*: `json.decode<List<Reading>>(s)` from the
+- **No explicit type arguments in expressions** (D10): `json.decode<List<Reading>>(s)` from the
   experiment is not valid, because `name<Upper` would need unbounded lookahead to tell from a
   comparison. Generic calls take their type from the arguments or from the expected type; give one
   with a typed `let`: `let parsed:Result<List<Reading>,Str>=json.decode(body)`. The same applies to
@@ -440,13 +440,14 @@ forall_line = "forall" param { "," param } NEWLINE ;
 
 - An example's name is unique in its file, so test output and `beak test --filter` can name it.
 - `given db=memdb(...)`, `given clock=fixed_clock(...)` and the like bind a **fake** for an effect:
-  a `given` whose name is a prelude effect module installs that fake for the example *(proposed)*.
+  a `given` whose name is a prelude effect module installs that fake for the example (D10).
 - An `expect` is a `Bool` expression. When it is a comparison, a failure reports both sides as
   `expected` and `got`.
 
 ### 4.8 Intent strings and notes
 
-`intent "..."` appears only as the first line under `module` and (optionally) under `fn`. It is a
+`intent "..."` appears only as the first line under `module` (required) and under `fn` (required
+unless the name starts with `_`). It is a
 plain string without interpolation. Notes (`-- ...`) may appear before any node, see section 2.5.
 
 ### 4.9 Tables (positional record rows, D9)
@@ -460,8 +461,8 @@ row         = expr { "," expr } NEWLINE ;
 and each row gives their values in that order. There are no default values, so the header must name
 every field of the record, and every row must have one value per field (`E215`). A table is a
 line-ending expression (section 4.3), so it can only be the last thing on its line. Tables are
-allowed only in `given` and `expect` lines (`E216` elsewhere) *(D9 says "to be validated"; the
-restriction to examples and specs is proposed)*.
+allowed only in `given` and `expect` lines (`E216` elsewhere) (D10; a cheat-sheet guess test on
+tables is still recommended before v1 is frozen).
 
 ```
 given evs=Event[order,step,at]

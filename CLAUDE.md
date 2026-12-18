@@ -26,7 +26,7 @@ Mentioning Corvid (the public dashboard this is built with) is fine.
 - Source files use the `.beak` extension; one module per file, module name = file name.
 - Syntax A (indentation + English keywords) in the canonical tight format: 2-space indent, one statement per line, no optional spaces (`f(a+1,x:Int)`), 3+ stage pipelines one `|>` per line at +2. Write every `.beak` file in that form; `docs/grammar.md` section 2.7 has the exact rules.
 - No ids in `.beak` text (they live in `.beak/ids/`); no comments except one-line `--` agent notes and `intent "..."` strings.
-- Approved decisions are D1-D9 in `docs/decisions.md`. Never change one silently: add an open item to `spec.md` section 19 and ask the owner on the board.
+- Approved decisions are D1-D10 in `docs/decisions.md`. Never change one silently: add an open item to `spec.md` section 19 and ask the owner on the board.
 - Keep the cheat sheet (`docs/cheatsheet.md`) under about 1.2k tokens and in step with the grammar.
 
 ## Commit hygiene

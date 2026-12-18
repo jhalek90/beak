@@ -38,7 +38,7 @@ fn store(rows:List<Event>)->Result<Int,Str>!{db.write}
   Ok(n)
 ```
 Pure unless `!{...}` follows the return type. Effects: `db db.read db.write fs http clock random env log task`.
-Contracts are pure. Last expression = result; `return e` leaves early.
+`intent` required (except `_name` fns). Contracts are pure. Last expression = result; `return e` exits.
 `x?` unwraps `Ok`/`Some` or returns the `Err`/`None`. Discard: `let _=f(x)`.
 
 ## Statements and expressions
