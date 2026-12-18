@@ -323,9 +323,24 @@ func (p *Parser) cmpExpr() ast.Expr {
 		return x
 	}
 	if k2 := p.kind(); isCmp(k2) || k2 == lexer.IN || k2 == lexer.IS {
-		p.fail("E106", p.tok().Pos, "comparisons do not chain; join them with 'and'", "", p.tok().Describe())
+		msg := "comparisons do not chain; join them with 'and'"
+		if b, ok := x.(*ast.Binary); ok && k == lexer.LT && isTypeArgShape(b) {
+			msg += " (explicit type arguments like f<T>(x) are not allowed: give the type with a typed let)"
+		}
+		p.fail("E106", p.tok().Pos, msg, "", p.tok().Describe())
 	}
 	return x
+}
+
+// isTypeArgShape reports whether a<B looks like an attempt at explicit type arguments.
+func isTypeArgShape(b *ast.Binary) bool {
+	switch b.X.(type) {
+	case *ast.Ident, *ast.Selector:
+	default:
+		return false
+	}
+	c, ok := b.Y.(*ast.CaseLit)
+	return ok && !c.HasArgs
 }
 
 func (p *Parser) pipeExpr() ast.Expr {
@@ -355,6 +370,10 @@ func (p *Parser) pipeExpr() ast.Expr {
 		}
 		pp.Sp = p.span(start)
 		x = pp
+		switch p.kind() {
+		case lexer.PLUS, lexer.MINUS, lexer.STAR, lexer.SLASH, lexer.PERCENT, lexer.DOT, lexer.LBRACK:
+			p.fail("E107", p.tok().Pos, "a pipe stage is a name or a call and '|>' binds looser than arithmetic: write (xs|>f)+1 or f(xs)+1", "end of the pipe stage", p.tok().Describe())
+		}
 	}
 	return x
 }
@@ -514,6 +533,8 @@ func (p *Parser) primary() ast.Expr {
 		return p.upperTail(start, nil, p.next().Text)
 	case lexer.WILD:
 		p.fail("E107", start, "'_' is only a pattern, a binder or a lambda parameter", "an expression", `"_"`)
+	case lexer.IF, lexer.MATCH, lexer.SPAWN:
+		p.fail("E107", start, "'"+p.tok().Kind.String()+"' cannot be an operand here; wrap it in parentheses or bind it with let first", "an expression", p.tok().Describe())
 	}
 	p.unexpected("an expression")
 	return nil
