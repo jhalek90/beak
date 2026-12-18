@@ -13,5 +13,5 @@ example "complete and missing"
 example "duplicates win"
   given evs:List<Event>
 spec "every event is counted exactly once"
-  param evs:List<Event>
+  forall evs:List<Event>
 check 38:77 Int{>=1}

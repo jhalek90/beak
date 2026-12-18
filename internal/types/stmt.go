@@ -48,7 +48,9 @@ func (p *Program) bodies(m *module) {
 				if b := noGenerator(t); b != nil {
 					r.report("E219", pr, "", typeString(b, m.name), nil, "no generator for %s: a spec cannot draw Fn, Chan or Task values", typeString(t, m.name))
 				}
-				c.bind(pr.Name, t, "param", false, pr)
+				// a generator draws values of t that satisfy its refinements (spec.md 10.5)
+				m.info.Generators = append(m.info.Generators, Generator{Spec: d, Param: pr, Type: t})
+				c.bind(pr.Name, t, "forall", false, pr)
 			}
 			c.lines(d.Lines)
 		}
@@ -279,7 +281,7 @@ func (c *fnCtx) stmt(s ast.Stmt) bool {
 			kind := l.kind
 			if kind == "param" {
 				kind = "parameter"
-			} else if kind == "for" || kind == "arm" || kind == "select" || kind == "lambda" {
+			} else if kind == "for" || kind == "forall" || kind == "arm" || kind == "select" || kind == "lambda" {
 				kind = "binder"
 			}
 			c.r.report("E217", s, "a var", kind+" "+s.Name, fix, "%s is a %s and cannot be assigned; declare it with var", s.Name, kind)

@@ -15,8 +15,8 @@ example "gives up after the last attempt"
 example "success while waiting is an error"
   given p:Policy
 spec "backoff never exceeds the cap"
-  param p:Policy
-  param attempt:Int{1..30}
+  forall p:Policy
+  forall attempt:Int{1..30}
 check 22:3 Int{>=0}
 check 22:32 Int{>=0}
 check 30:46 Int{1..30}

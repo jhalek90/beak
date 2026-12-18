@@ -35,6 +35,16 @@ type Info struct {
 	binds map[ast.Node][]binding
 	// effects declared and used per function (beak show --effects)
 	effects map[*ast.FnDecl]*fnEffects
+	// Generators lists the spec parameters a generator must draw, in source order (M3 runs them)
+	Generators []Generator
+}
+
+// Generator is one forall parameter of a spec: the interpreter draws values of Type that
+// satisfy its refinements (spec.md 10.5).
+type Generator struct {
+	Spec  *ast.SpecDecl
+	Param *ast.Param
+	Type  *Type
 }
 
 type binding struct {
