@@ -91,3 +91,29 @@ func TestExamplesGolden(t *testing.T) {
 		})
 	}
 }
+
+// TestCRLF checks that CRLF line endings (a Windows checkout) give the same tree and the same
+// diagnostic positions as LF.
+func TestCRLF(t *testing.T) {
+	files, _ := filepath.Glob("../../testdata/parser/*/*.beak")
+	ex, _ := filepath.Glob("../../examples/*.beak")
+	for _, f := range append(files, ex...) {
+		raw, _ := os.ReadFile(f)
+		lf := strings.ReplaceAll(string(raw), "\r\n", "\n")
+		crlf := strings.ReplaceAll(lf, "\n", "\r\n")
+		a, da := ParseFile("x", lf)
+		b, db := ParseFile("x", crlf)
+		if ast.Dump(a, false) != ast.Dump(b, false) {
+			t.Errorf("%s: CRLF changes the tree", f)
+		}
+		if len(da.Items) != len(db.Items) {
+			t.Errorf("%s: %d diagnostics with LF, %d with CRLF", f, len(da.Items), len(db.Items))
+			continue
+		}
+		for i := range da.Items {
+			if da.Items[i].At() != db.Items[i].At() || da.Items[i].Code != db.Items[i].Code {
+				t.Errorf("%s: %s with LF, %s with CRLF", f, da.Items[i].Text(), db.Items[i].Text())
+			}
+		}
+	}
+}
