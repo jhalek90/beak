@@ -23,7 +23,6 @@ var (
 type Program struct {
 	Mods  map[string]*Module
 	Order []*Module
-	lits  map[ast.Node]Value
 }
 
 // Module is one checked module.
@@ -32,17 +31,27 @@ type Module struct {
 	Info *types.Info
 	Fns  map[string]*ast.FnDecl
 	Uses map[string]*Module
+	// checkAt marks the source offsets where a runtime-checked expression starts, so eval looks
+	// in Info.Checks only there; lits caches literal values by offset
+	checkAt []bool
+	lits    []Value
 }
 
 // NewProgram prepares checked files (they must have no errors) for running.
 func NewProgram(infos []*types.Info) *Program {
-	p := &Program{Mods: map[string]*Module{}, lits: map[ast.Node]Value{}}
+	p := &Program{Mods: map[string]*Module{}}
 	for _, info := range infos {
 		f := info.File.AST
 		if f == nil || f.Module == nil {
 			continue
 		}
-		m := &Module{Name: f.Module.Name, Info: info, Fns: map[string]*ast.FnDecl{}, Uses: map[string]*Module{}}
+		m := &Module{Name: f.Module.Name, Info: info, Fns: map[string]*ast.FnDecl{}, Uses: map[string]*Module{},
+			checkAt: make([]bool, len(info.File.Src)+1), lits: make([]Value, len(info.File.Src)+1)}
+		for x := range info.Checks {
+			if off := x.Span().Start.Off; off >= 0 && off < len(m.checkAt) {
+				m.checkAt[off] = true
+			}
+		}
 		for _, d := range f.Decls {
 			if fd, ok := d.(*ast.FnDecl); ok {
 				m.Fns[fd.Name] = fd
@@ -416,6 +425,9 @@ func (in *Interp) patMatch(p ast.Pattern, v Value, e *env) bool {
 
 func (in *Interp) eval(x ast.Expr, e *env) Value {
 	v := in.eval1(x, e)
+	if off := x.Span().Start.Off; off >= 0 && off < len(e.mod.checkAt) && !e.mod.checkAt[off] {
+		return v
+	}
 	if t, ok := e.mod.Info.Checks[x]; ok {
 		if why := refineFails(v, t, 0); why != "" {
 			tr := in.trap("E615", x, e, "refinement check failed: %s", why)
@@ -606,8 +618,10 @@ func (in *Interp) try(v Value) Value {
 }
 
 func (in *Interp) lit(x *ast.BasicLit, e *env) Value {
-	if v, ok := in.prog.lits[x]; ok {
-		return v
+	off := x.Sp.Start.Off
+	cache := off >= 0 && off < len(e.mod.lits)
+	if cache && e.mod.lits[off] != nil {
+		return e.mod.lits[off]
 	}
 	raw := strings.ReplaceAll(x.Raw, "_", "")
 	var v Value
@@ -641,7 +655,9 @@ func (in *Interp) lit(x *ast.BasicLit, e *env) Value {
 	case ast.LitUnit:
 		v = Unit{}
 	}
-	in.prog.lits[x] = v
+	if cache {
+		e.mod.lits[off] = v
+	}
 	return v
 }
 

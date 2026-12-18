@@ -219,7 +219,8 @@ is empty); `db.insert(t,k,v)` stores `v`, replacing any value, and gives `Ok(())
 `Err(...)` for a key listed by `memdb` that holds no value; `db.delete` removes the key (`Ok(())`
 also when it was missing). `fs.read(p)` gives `Ok(text)` or `Err("fs: no such file: p")`;
 `fs.write(p,t)` replaces the file and gives `Ok(())`. Fakes never touch real files, databases,
-clocks or networks.
+clocks or networks. `http.reply(status,value)` is pure, not a fake: it gives
+`Response{status,body:json.encode(value)}`.
 
 ## 8. The random generator: SplitMix64
 
