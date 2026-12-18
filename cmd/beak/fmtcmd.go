@@ -438,11 +438,16 @@ func attachIDs(f *loaded, proj *ids.Project) ([]*ids.Node, *diag.Diagnostic) {
 }
 
 // sidecarCheck is beak check's sidecar test for a file inside a project: nil when there is no
-// project or the sidecar matches.
+// project or the sidecar matches. A missing sidecar is only a warning (W509), so a new file
+// passes beak check before its first sync; a corrupt (E505) or stale (E501) one is an error.
 func sidecarCheck(name string, tree *ast.File, src string) *diag.Diagnostic {
 	proj, err := ids.Locate(name)
 	if err != nil {
 		return nil
+	}
+	if sc, err := proj.Load(); err == nil && sc == nil {
+		d := fileDiag("W509", proj.Rel, "no id sidecar "+sidecarName(proj)+" yet: run beak sync")
+		return &d
 	}
 	f := &loaded{name: name, src: src, tree: tree, res: format.File(tree)}
 	_, d := attachIDs(f, proj)

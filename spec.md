@@ -465,7 +465,7 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 ## 13. Errors as data
 
 Status: proposed (P4 is decided). Implemented (M1a, M1b): the diagnostic format, the text and
-`--json` forms, all E1xx codes, and E501, E502, E504, E505, E506 and W508; `beak explain` knows
+`--json` forms, all E1xx codes, and E501, E502, E504, E505, E506, W508 and W509; `beak explain` knows
 every code below and says which milestone will check it.
 
 Each diagnostic is one JSON object (with `--json`, one per line):
@@ -525,7 +525,7 @@ are. Codes starting with `W` are warnings and never change the exit code.
 | E2xx | names and types | E201 unknown name, E202 type mismatch, E203 refinement on wrong type, E204 literal violates refinement, E205 missing field, E206 unknown field, E207 duplicate definition, E208 type cannot be inferred (add a typed `let`), E209 wrong argument count, E210 unused value, E211 match not exhaustive, E212 `?` in a function of another family, E213 ambiguous case name, E214 lambda or spawn refers to a `var`, E215 table header or row mismatch, E216 table outside an example or spec, E217 assignment to a `let` or parameter, E218 no equality or order for this type, E219 no generator for a spec parameter, E220 missing `intent` |
 | E3xx | effects | E301 effect used but not declared, E302 effect outside the module's `needs`, E303 unknown effect, E304 spawned call exceeds the caller's effects, W305 declared effect not used |
 | E4xx | contracts | E401 effectful call in a contract or refinement, E402 contract is not `Bool`, E403 `result` outside `ens`, E404 contract provably false |
-| E5xx | ids and edits | E501 stale checksum, E502 unknown id, E503 merge conflict on a node, E504 edit result does not parse, E505 sidecar missing or corrupt, E506 op not valid for this node kind, W508 ids lost in sync |
+| E5xx | ids and edits | E501 stale checksum, E502 unknown id, E503 merge conflict on a node, E504 edit result does not parse, E505 sidecar missing or corrupt, E506 op not valid for this node kind, W508 ids lost in sync, W509 no id sidecar yet (beak check) |
 | E6xx | tests and traps | E601 expect failed, E603 spec counterexample, E604 deadlock, E606 result depends on scheduling, E611 overflow, E612 division by zero, E613 `req` failed, E614 `ens` failed, E615 refinement check failed, E616 closed channel, E617 conversion out of range |
 | E7xx | build and emitters | E701 target toolchain missing, E702 `dist/` out of date, E703 file in `dist/` edited by hand, E704 target test failed under `--verify` |
 | E8xx | project | E801 module name differs from file name, E802 invalid `beak.toml`, E803 import cycle, E804 unknown module in `use` |
@@ -698,9 +698,10 @@ behavior described here until the owner decides:
     function `intent` lines share a line with another node or are part of it, so they have no ids;
     spec section 5.2 lists every case and every arm. An enum without payloads whose cases carry
     notes stays in the one-case-per-line form so the notes keep their place. Proposed: keep.
-17. **`beak check` and a missing sidecar.** For a file inside a project, `beak check` reports a
-    missing sidecar as `E505` and a stale one as `E501` (both errors, "run beak sync"). A new file
-    therefore fails `beak check` until it is synced. Alternative: make a missing sidecar a warning.
+17. **`beak check` and a missing sidecar.** Decided by the owner (2026-12-17): for a file inside a
+    project, `beak check` reports a missing sidecar as warning `W509` (a new file passes until its
+    first sync), a corrupt one as `E505` and a stale one as `E501` (errors, "run beak sync").
+    `beak show --ids` and `beak edit` still stop with `E505` on a missing sidecar.
 18. **Raw block strings in the edit view.** When a node's first line ends inside a multi-line raw
     string, its ` #id` goes at the end of the line that closes the string (grammar section 2.8 says
     the first line). Raw block strings are kept byte for byte, so trailing spaces inside them stay.

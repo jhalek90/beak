@@ -137,11 +137,23 @@ func TestSidecarCorrupt(t *testing.T) {
 	if code, _, _ := runBeak("show", "--ids", file); code != exitProblems {
 		t.Errorf("show --ids without a sidecar: exit %d", code)
 	}
-	if code, out, _ := runBeak("check", file); code != exitProblems || !strings.HasPrefix(out, "E505 ") {
+	if code, out, _ := runBeak("check", file); code != exitOK || !strings.HasPrefix(out, "W509 ") {
 		t.Errorf("check without a sidecar: exit %d %s", code, out)
 	}
 	if code, _, _ := runBeak("sync", file); code != exitOK {
 		t.Fatal("sync failed")
+	}
+	if code, out, _ := runBeak("check", file); code != exitOK || out != "" {
+		t.Errorf("check after sync: exit %d %q", code, out)
+	}
+	if err := os.WriteFile(file, []byte(readFile(t, file)+"\nfn g()\n  intent \"y\"\n  1\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runBeak("check", file); code != exitProblems || !strings.HasPrefix(out, "E501 ") {
+		t.Errorf("check with a stale sidecar: exit %d %s", code, out)
+	}
+	if code, _, _ := runBeak("sync", file); code != exitOK {
+		t.Fatal("second sync failed")
 	}
 	if err := os.WriteFile(sidecar, []byte("beak-ids 1\nsum nothex\n"), 0o644); err != nil {
 		t.Fatal(err)
