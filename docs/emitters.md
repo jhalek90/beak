@@ -1,7 +1,7 @@
 # Writing an emitter
 
-Status: M4 done. Python is the first target (`internal/emit/python`, [python-target.md](python-target.md));
-Go (M5) and C# (M6) follow the same steps. The input is the IR ([ir.md](ir.md)); the runtime
+Status: M5 done. Python (`internal/emit/python`, [python-target.md](python-target.md)) and Go
+(`internal/emit/golang`, [go-target.md](go-target.md)) are implemented; C# (M6) follows the same steps. The input is the IR ([ir.md](ir.md)); the runtime
 meaning is [semantics.md](semantics.md); the acceptance test is the conformance suite
 ([conformance.md](conformance.md)).
 
@@ -105,7 +105,10 @@ its side effect (`cmd/beak/buildcmd.go`).
 ## Notes for the Go target (M5)
 
 What the Python emitter got from Python for free and Go does not (collected in the pre-M5
-review; decide each in `docs/go-target.md`):
+review). Each is now decided in [go-target.md](go-target.md): if-chains and function literals for
+`Cond` and `Match`, `_ = x` for unread locals, one package per module with exported names, Go
+type parameters with explicit type arguments at every generic call, the runtime `Map`, and the
+interpreter's own regex behavior (item 52 stays open). The notes, as written before M5:
 
 - **No conditional expression and no native pattern matching.** `Cond` becomes a temporary set
   by an `if` (never a helper that evaluates both branches: they may trap or have effects);
@@ -134,5 +137,5 @@ review; decide each in `docs/go-target.md`):
 `testdata/conformance`, emits them with the spec inputs, compiles them, runs every example and
 spec and compares with `manifest.txt` (spec lines as `pass` or `E603 CAUSE`). It prints failures
 and `passed / deferred / failed` counts and exits 1 on any failure. `conform.Deferral` (by a rule
-on the IR) lets a target under construction defer what it does not cover yet; Python defers
+on the IR) lets a target under construction defer what it does not cover yet; Python and Go defer
 nothing. `beak test --target python` runs a project's generated tests the same way.
