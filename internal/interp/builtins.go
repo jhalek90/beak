@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode/utf8"
 
 	"github.com/jhalek90/beak/internal/ast"
@@ -505,6 +506,7 @@ var (
 	floatSyntax = regexp.MustCompile(`^[+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][+-]?[0-9]+)?$`)
 	decSyntax   = regexp.MustCompile(`^[+-]?[0-9]+(\.[0-9]+)?$`)
 	reCache     = map[string]*regexp.Regexp{}
+	reMu        sync.Mutex
 )
 
 // zeroOf gives the zero of the number type a call returns (sum of an empty list).
@@ -614,6 +616,8 @@ func (in *Interp) toDec(x Value, n ast.Node, e *env) Value {
 // compileRe compiles a pattern for a full match in the Beak regex dialect (docs/semantics.md
 // section 9); a pattern outside the dialect gives nil.
 func compileRe(pat string) *regexp.Regexp {
+	reMu.Lock()
+	defer reMu.Unlock()
 	if re, ok := reCache[pat]; ok {
 		return re
 	}

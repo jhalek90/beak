@@ -79,6 +79,7 @@ type outcome struct {
 	sig   string // a summary to compare runs under different schedules
 	code  string // the first failure's code
 	line  ast.Node
+	steps int64 // statements and calls evaluated
 }
 
 func (o *outcome) failed() bool { return len(o.diags) > 0 }
@@ -100,6 +101,7 @@ func (p *Program) runLines(m *Module, lines []ast.Stmt, names []string, vals []V
 		r := recover()
 		in.sched.finish()
 		o.used = in.sched.used
+		o.steps = in.Steps
 		if r == nil {
 			o.sig = sig.String()
 			return
