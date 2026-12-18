@@ -1,0 +1,69 @@
+module effects
+  intent "Effects: undeclared, unused, unknown, spawn, lambdas, Fn types"
+
+type Row
+  key:Str
+  n:Int
+
+fn _pure_logs(msg:Str)
+  log.info(msg)
+
+fn _reads(key:Str)->Result<Bool,Str>!{db.read}
+  db.has("rows",key)
+
+fn _writes(r:Row)->Result<Unit,Str>!{db.read}
+  let _=_reads(r.key)
+  db.insert("rows",r.key,r)
+
+fn _parent_ok(r:Row)->Result<Unit,Str>!{db}
+  let _=_reads(r.key)
+  db.insert("rows",r.key,r)
+
+fn _child_short(r:Row)->Result<Bool,Str>!{db.read}
+  let _=_parent_ok(r)
+  Ok(true)
+
+fn _unused(n:Int)->Int!{clock,log}
+  n+1
+
+fn _typo(n:Int)->Int!{clok}
+  n
+
+fn _unknown(f:Fn(Int)->Int!{network})->Int
+  f(1)
+
+fn _lambda_leaks(rows:List<Row>)->List<Bool>
+  rows|>map(r=>unwrap_or(_reads(r.key),false))
+
+fn _named_value(keys:List<Str>)->List<Result<Bool,Str>>
+  keys|>map(_reads)
+
+fn _call_param(f:Fn(Int)->Int!{random})->Int
+  f(1)
+
+fn _apply(f:Fn(Str)->Bool,s:Str)->Bool
+  f(s)
+
+fn _pass_effectful(s:Str)->Bool!{db.read}
+  _apply(k=>unwrap_or(_reads(k),false),s)
+
+fn _spawns(r:Row)->Result<Unit,Str>!{task}
+  let t=spawn _writes(r)
+  wait(t)
+
+fn _no_task(ch:Chan<Int>)
+  send(ch,1)
+
+fn _select_no_task(ch:Chan<Int>)->Opt<Int>
+  select
+    v=recv(ch)->v
+    else->None
+
+fn _for_chan(ch:Chan<Int>)->Int
+  var n=0
+  for x in ch
+    n=n+x
+  n
+
+fn _now()->Int
+  clock.now()

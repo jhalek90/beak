@@ -15,11 +15,11 @@ example "create, update and delete"
 example "nothing to do"
   given same:Map<Str,Int>
 spec "applying the plan reaches the desired state"
-  param desired:Map<Str,Int{>=0}>
-  param current:Map<Str,Int{>=0}>
+  forall desired:Map<Str,Int{>=0}>
+  forall current:Map<Str,Int{>=0}>
 spec "a plan never repeats a key"
-  param desired:Map<Str,Int{>=0}>
-  param current:Map<Str,Int{>=0}>
+  forall desired:Map<Str,Int{>=0}>
+  forall current:Map<Str,Int{>=0}>
 check 18:59 Int{>=0}
 check 18:63 Int{>=0}
 check 18:81 Int{>=0}

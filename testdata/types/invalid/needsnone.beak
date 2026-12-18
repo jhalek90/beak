@@ -1,0 +1,6 @@
+module needsnone
+  intent "needs none: every function is pure"
+  needs none
+
+fn _now()->Int!{clock}
+  clock.now()

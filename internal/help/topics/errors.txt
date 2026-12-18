@@ -7,4 +7,6 @@ Every diagnostic has a stable code, a position and a one-line message:
 With --json each one is a JSON object on its own line, with the fields code, file, at, msg and,
 when known, expected, got and fix. `beak explain E107` explains a code with a tiny example.
 Ranges: E1xx syntax, E2xx names and types, E3xx effects, E4xx contracts, E5xx ids and edits,
-E6xx tests and traps, E7xx build, E8xx project, E9xx internal. See spec.md section 13.
+E6xx tests and traps, E7xx build, E8xx project, E9xx internal. beak check reports a file's
+diagnostics in checking order: syntax, names and types, effects, contracts, examples and specs.
+The full catalog is docs/errors.md. See spec.md section 13.

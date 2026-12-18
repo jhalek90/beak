@@ -20,5 +20,5 @@ example "three batches on two workers"
   given batches:List<Batch>
 example "stop wins over data"
 spec "one score per batch whatever the pool size"
-  param batches:List<Batch>
-  param workers:Int{1..8}
+  forall batches:List<Batch>
+  forall workers:Int{1..8}

@@ -133,6 +133,7 @@ func (p *Program) fillSig(r *reporter, m *module, sig *FnSig, d *ast.FnDecl) {
 		sig.Ret = tUnit
 	}
 	if d.Effects != nil {
+		sig.badEffects = !p.checkEffectNames(r, d.Effects.List)
 		for _, e := range d.Effects.List {
 			sig.Effects = append(sig.Effects, e.Name)
 		}

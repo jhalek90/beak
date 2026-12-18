@@ -157,9 +157,16 @@ func (l *List) Add(d Diagnostic) bool {
 	return true
 }
 
-// Sort orders the diagnostics by position (stable).
+// Sort orders the diagnostics by checking phase (Phase: types, effects, contracts, examples and
+// specs), then by position (stable).
 func (l *List) Sort() {
-	sort.SliceStable(l.Items, func(i, j int) bool { return l.Items[i].Pos.Off < l.Items[j].Pos.Off })
+	sort.SliceStable(l.Items, func(i, j int) bool {
+		a, b := l.Items[i], l.Items[j]
+		if pa, pb := Phase(a.Code), Phase(b.Code); pa != pb {
+			return pa < pb
+		}
+		return a.Pos.Off < b.Pos.Off
+	})
 }
 
 // Errorf adds an error with expected and got left empty.

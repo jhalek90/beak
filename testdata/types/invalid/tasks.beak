@@ -1,0 +1,38 @@
+module tasks
+  intent "Channels are typed; spawn needs a call; no var reaches a task"
+
+fn _work(n:Int)->Int
+  n*2
+
+fn _wrong_elem(ch:Chan<Int>)!{task}
+  send(ch,"one")
+
+fn _recv_type(ch:Chan<Str>)->Opt<Int>!{task}
+  recv(ch)
+
+fn _var_to_task()->Int!{task}
+  var n=1
+  let t=spawn _work(n)
+  n=n+1
+  wait(t)
+
+fn _var_in_lambda(xs:List<Int>)->List<Int>
+  var k=1
+  k=k+1
+  xs|>map(x=>x+k)
+
+fn _nested_lambda(xs:List<Int>)->List<List<Int>>
+  var k=1
+  k=k+1
+  xs|>map(x=>xs|>map(y=>y+k))
+
+fn _chan_eq(a:Chan<Int>,b:Chan<Int>)->Bool
+  a==b
+
+fn _select_not_chan(xs:List<Int>)->Opt<Int>!{task}
+  select
+    v=recv(xs)->v
+    else->None
+
+fn _wait_wrong(t:Task<Int>)->Str!{task}
+  wait(t)

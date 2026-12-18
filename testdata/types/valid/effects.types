@@ -1,0 +1,23 @@
+module effects
+type Row {key:Str{len>=1},n:Int{>=0}}
+fn known(key:Str)->Result<Bool,Str>!{db.read}
+fn store(r:Row)->Result<Unit,Str>!{db}
+fn known_all(keys:List<Str>)->List<Bool>!{db.read}
+fn known_each(keys:List<Str>)->List<Result<Bool,Str>>!{db.read}
+fn check_with(check:Fn(Str)->Result<Bool,Str>!{db.read},key:Str)->Bool!{db.read}
+fn check_known(key:Str)->Bool!{db.read}
+fn stamp(msg:Str)->Int!{clock,log}
+fn count_up(n:Int{>=0})->Int{>=0}
+fn store_async(r:Row)->Result<Unit,Str>!{db,task}
+  let t:Task<Result<Unit,Str>>
+fn pump(xs:List<Int>)->Int!{task}
+  let ch:Chan<Int>
+  for x:Int
+  var total:Int
+  for v:Int
+fn poll(ch:Chan<Int>)->Opt<Int>!{task}
+example "pure count"
+example "store on a fake db"
+spec "count grows"
+  forall n:Int{0..999}
+check 44:3 Int{>=0}

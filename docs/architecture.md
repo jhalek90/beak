@@ -1,9 +1,10 @@
-# Toolchain architecture (M1a, M1b, M2a)
+# Toolchain architecture (M1a, M1b, M2a, M2b)
 
 The `beak` toolchain is written in Go, standard library only. In milestone M1a it reads `.beak`
 files, builds a syntax tree and reports syntax errors as data. M1b adds the canonical formatter,
-the node-id sidecar and edits by id. M2a adds name resolution and type checking; effects and
-contracts (M2b) and the interpreter (M3) follow (spec.md section 18).
+the node-id sidecar and edits by id. M2a adds name resolution and type checking, M2b effects,
+contract rules and the static checks of examples and specs; the interpreter (M3) follows
+(spec.md section 18).
 
 ## Packages
 
@@ -18,7 +19,7 @@ contracts (M2b) and the interpreter (M3) follow (spec.md section 18).
 | `internal/format` | tree to canonical text (docs/format.md), plus the line range of every line-level node |
 | `internal/ids` | id-bearing nodes, the `.beak/ids/` sidecar, re-attaching ids (`sync`), the edit view (docs/ids.md) |
 | `internal/edit` | edit batches by id: replace, insert, delete (docs/edit-protocol.md) |
-| `internal/types` | name resolution, type inference, refinements, exhaustiveness, E2xx with fixes; the prelude table (docs/types.md) |
+| `internal/types` | name resolution, type inference, refinements, exhaustiveness, E2xx with fixes; the prelude table (docs/types.md); effects (E3xx, W305), contract rules (E401, E404) and `show --effects` (docs/effects.md) |
 
 ## Data flow
 
@@ -37,8 +38,11 @@ file bytes
   -> ids.EditView         canonical text with " #id" on first lines
 
 []*ast.File (parsed without errors; ids attached when the sidecar matches)
-  -> types.Check          per file: diagnostics (E2xx, W221, W222), the type of every
-                          expression, the runtime refinement checks          (beak check, edit)
+  -> types.Check          per file: diagnostics (E2xx, W221, W222, E3xx, W305, E4xx), the
+                          type of every expression, the runtime refinement checks, the
+                          spec generators                                    (beak check, edit)
+  -> types.EffectsOf      declared and used effects per function, the module's inferred
+                          effects                                            (beak show --effects)
   -> types.Dump           definitions, bindings and checks as text           (--dump-types)
 ```
 
@@ -53,6 +57,18 @@ usefulness algorithm over pattern matrices. A diagnostic's `at` is the innermost
 with an id; fixes replace that node's source text (written at indentation 0, as `beak edit`
 wants) or insert or delete arms. An error type absorbs later mismatches, so one mistake gives one
 diagnostic. A panic in the checker becomes E901.
+
+**Effects** (docs/effects.md) ride on type checking, because only typing knows which function a
+call resolves to (overloads, module functions, `Fn` values). While it checks a body, `fnCtx`
+records each effect use (`useEff`: the effect, the position, the innermost id, whether it is in
+a `spawn` or a contract); a stack of sets gives each lambda's `Fn` type the effects its body
+uses, and `effFlow` compares a function value's effects with the `Fn` type it flows into. After
+the body, if it had no type error, `checkEffects` compares the uses with the signature (E301,
+E304, W305, E401) and `checkContracts` runs the constant analysis for E404. `checkNeeds`
+compares signatures with the module's `needs` line (E302) before the bodies. `diag.Phase` maps
+each code to its group, and `List.Sort` orders a file's diagnostics by group, then position.
+The E301 fix replaces the function node (its whole text, signature edited), which `beak edit`
+applies with the body unchanged.
 
 **Formatter.** One pass over the tree into a list of lines. The writer adds the only spaces the
 tight format keeps (between word characters, `- -`, `> =`); keywords add their own. String
@@ -132,5 +148,11 @@ files), edit tests and a CLI flow test in a temporary project. M2a adds: golden 
 with fixes) for invalid programs per rule (`testdata/types/invalid/`), type dumps of valid
 programs and of every example (`testdata/types/valid/`, `testdata/types/examples/`), a two-module
 test, a check that every example type-checks with no diagnostics, and a property test that types
-and diagnostics do not change under `beak fmt`. `-update` rewrites goldens.
+and diagnostics do not change under `beak fmt`. M2b adds: golden diagnostics for the effect,
+needs, purity, task and spec rules, a valid effects program, a check that every example uses
+exactly the effects it declares, and a property test (`cmd/beak`, `TestE301FixProperty`) that
+adds an undeclared effect to a function in many ways and checks that the E301 fix, applied
+through `beak edit`, leaves a clean file. `docs/errors.md` is generated from the code table
+(`go test ./internal/diag -update`) and `TestErrorsDoc` fails when it drifts. `-update` rewrites
+goldens.
 Fuzzing (`FuzzParse`, `FuzzFormat`, `FuzzSync`, `FuzzCheck`) and benchmarks: see CLAUDE.md.
