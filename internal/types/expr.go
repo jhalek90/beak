@@ -39,6 +39,12 @@ type fnCtx struct {
 	loops  int
 	owner  ast.Node
 	locals []*local
+	// effects (effects.go)
+	uses       []effUse
+	lamEffs    []map[string]bool // the effects of the lambdas being checked, innermost last
+	inContract bool
+	contracts  []*ast.Contract   // the Bool contracts, for E404
+	noEffFlow  map[ast.Expr]bool // arguments of prelude higher-order functions
 }
 
 func (c *fnCtx) open() { c.sc = &scope{parent: c.sc, names: map[string]*local{}} }
@@ -109,6 +115,7 @@ func (c *fnCtx) flow(x ast.Expr, got, want *Type) {
 		c.mismatch(x, got, want, "")
 		return
 	}
+	c.effFlow(x, got, want)
 	c.refineFlow(x, got, want)
 }
 
@@ -378,6 +385,7 @@ func (c *fnCtx) infer1(x ast.Expr, hint *Type) *Type {
 	case *ast.Match:
 		return c.matchExpr(x, hint, true)
 	case *ast.Spawn:
+		c.useEff(x, []string{"task"}, "spawn")
 		c.spawn++
 		var t *Type
 		switch x.Call.(type) {
@@ -580,6 +588,7 @@ func (c *fnCtx) callExpr(x *ast.Call, hint *Type) *Type {
 			return tErr
 		}
 		c.args(nil, nil, x.Args, ft.Args)
+		c.useEff(x, ft.Effects, c.r.src(x.Fn))
 		return ft.Ret
 	case KErr:
 		c.inferAll(x.Args)
@@ -618,6 +627,7 @@ func (c *fnCtx) pipe(x *ast.Pipe, hint *Type) *Type {
 			t = tErr
 		} else {
 			c.args(x.X, xt, x.Args, ft.Args)
+			c.useEff(x, ft.Effects, x.Func)
 			t = ft.Ret
 		}
 	} else {
@@ -699,6 +709,20 @@ func (c *fnCtx) call(node ast.Expr, name string, sigs []*FnSig, pre ast.Expr, pr
 		sig = pickOverload(cands, firstT)
 	}
 	ps, ret := c.instantiate(sig)
+	all := args
+	if pre != nil {
+		all = append([]ast.Expr{pre}, args...)
+	}
+	hof := sig.Module == "" && hasFnParam(sig)
+	if hof {
+		// a prelude higher-order function has the effects of its function argument
+		if c.noEffFlow == nil {
+			c.noEffFlow = map[ast.Expr]bool{}
+		}
+		for _, a := range all {
+			c.noEffFlow[a] = true
+		}
+	}
 	if preT != nil {
 		c.flow(pre, preT, ps[0])
 		c.args(nil, nil, args, ps[1:])
@@ -708,7 +732,26 @@ func (c *fnCtx) call(node ast.Expr, name string, sigs []*FnSig, pre ast.Expr, pr
 	} else {
 		c.args(nil, nil, args, ps)
 	}
+	c.useEff(node, sig.Effects, name)
+	if hof {
+		for i, a := range all {
+			if i < len(ps) && resolve(ps[i]).Kind == KFn && !isFnLit(a) {
+				if at := resolve(c.info.Types[a]); at != nil && at.Kind == KFn {
+					c.useEff(a, at.Effects, c.r.src(a))
+				}
+			}
+		}
+	}
 	return ret
+}
+
+func hasFnParam(sig *FnSig) bool {
+	for _, p := range sig.Params {
+		if resolve(p).Kind == KFn {
+			return true
+		}
+	}
+	return false
 }
 
 // args checks arguments against parameter types: plain arguments first, then lambdas, so a
@@ -1050,18 +1093,25 @@ func (c *fnCtx) lambdaExpr(x *ast.Lambda, hint *Type) *Type {
 		c.bind(n, ps[i], "lambda", false, x)
 	}
 	c.lambda++
+	effs := map[string]bool{}
+	c.lamEffs = append(c.lamEffs, effs)
 	var bt *Type
 	if ret != nil {
 		bt = c.expect(x.Body, ret)
 	} else {
 		bt = c.infer(x.Body, nil)
 	}
+	c.lamEffs = c.lamEffs[:len(c.lamEffs)-1]
 	c.lambda--
 	c.shut()
 	if ret == nil {
 		ret = strip(bt)
 	}
-	return &Type{Kind: KFn, Args: ps, Ret: ret}
+	var es []string
+	for e := range effs {
+		es = append(es, e)
+	}
+	return &Type{Kind: KFn, Args: ps, Ret: ret, Effects: sortedNorm(es)}
 }
 
 func (c *fnCtx) shorthand(x *ast.Shorthand, hint *Type) *Type {

@@ -47,7 +47,7 @@ fn run(jobs:List<Job>)->List<Int>!{task}
   let tasks=jobs|>map(j=>spawn work(j))
   tasks|>map(t=>wait(t))
 
-fn work(j:Job)->Int!{task}
+fn work(j:Job)->Int
   intent "One job"
   j.id
 

@@ -13,7 +13,7 @@ fn total(m:Map<Str,Int>)->Int
   for v:Int
 fn run(jobs:List<Job>)->List<Int>!{task}
   let tasks:List<Task<Int>>
-fn work(j:Job)->Int!{task}
+fn work(j:Job)->Int
 fn drain(ch:Chan<Int>)->Opt<Int>!{task}
 example "lights cycle"
   given l:Light

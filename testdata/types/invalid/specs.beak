@@ -1,0 +1,41 @@
+module specs
+  intent "Static checks of examples and specs"
+
+type Row
+  key:Str
+  n:Int{>=0}
+
+fn total(rows:List<Row>)->Int
+  intent "Sum of n"
+  rows|>map(.n)|>sum
+
+example "dup"
+  expect total([])==0
+
+example "dup"
+  expect total([])==0
+
+example "expect is Bool"
+  expect total([])
+
+example "fake shape"
+  given db=42
+  expect true
+
+spec "no generator"
+  forall f:Fn(Int)->Int,ch:Chan<Int>
+  expect true
+
+spec "table only in given or expect"
+  forall n:Int{0..9}
+  given rows=Row[key,n]
+    "a",n
+  expect total(rows)==n
+
+spec "dup"
+  forall n:Int
+  expect n==n
+
+spec "dup"
+  forall n:Int
+  expect n==n

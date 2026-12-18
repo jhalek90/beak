@@ -1,0 +1,77 @@
+module effects
+  intent "Effects that check: parents cover children, lambdas, Fn types, spawn, channels"
+  needs db,log,task,clock
+
+type Row
+  key:Str{len>=1}
+  n:Int{>=0}
+
+fn known(key:Str)->Result<Bool,Str>!{db.read}
+  intent "Is the key stored"
+  db.has("rows",key)
+
+fn store(r:Row)->Result<Unit,Str>!{db}
+  intent "Store a row once; the parent db covers db.read and db.write"
+  if known(r.key)?
+    return Ok(())
+  db.insert("rows",r.key,r)
+
+fn known_all(keys:List<Str>)->List<Bool>!{db.read}
+  intent "A prelude higher-order function takes the effects of its lambda"
+  keys|>map(k=>unwrap_or(known(k),false))
+
+fn known_each(keys:List<Str>)->List<Result<Bool,Str>>!{db.read}
+  intent "A named function as the argument of map"
+  keys|>map(known)
+
+fn check_with(check:Fn(Str)->Result<Bool,Str>!{db.read},key:Str)->Bool!{db.read}
+  intent "A function-typed parameter carries its effects in its type"
+  unwrap_or(check(key),false)
+
+fn check_known(key:Str)->Bool!{db.read}
+  intent "Pass an effectful function where the Fn type allows its effect"
+  check_with(known,key)
+
+fn stamp(msg:Str)->Int!{clock,log}
+  intent "Log a message and give the time"
+  log.info(msg)
+  clock.now()
+
+fn count_up(n:Int{>=0})->Int{>=0}
+  intent "Pure: no effects"
+  req n<1_000
+  ens result>=n
+  n+1
+
+fn store_async(r:Row)->Result<Unit,Str>!{db,task}
+  intent "Spawn a store; the spawned call's effects are within the caller's"
+  let t=spawn store(r)
+  wait(t)
+
+fn pump(xs:List<Int>)->Int!{task}
+  intent "Send, close and drain a channel"
+  let ch:Chan<Int> =chan(len(xs))
+  for x in xs
+    send(ch,x)
+  close(ch)
+  var total=0
+  for v in ch
+    total=total+v
+  total
+
+fn poll(ch:Chan<Int>)->Opt<Int>!{task}
+  intent "Take a value if one is ready"
+  select
+    v=recv(ch)->v
+    else->None
+
+example "pure count"
+  expect count_up(1)==2
+
+example "store on a fake db"
+  given db=memdb({"rows":["a"]})
+  expect known_all(["a","b"])==[true,false]
+
+spec "count grows"
+  forall n:Int{0..999}
+  expect count_up(n)>n

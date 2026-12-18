@@ -1,0 +1,1 @@
+{"code":"E302","file":"invalid/needsnone.beak","at":"#4","msg":"_now declares effect clock, which the module's needs none does not allow: widen the needs line or move the function to another module","expected":"needs none","got":"clock"}

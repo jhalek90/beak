@@ -19,9 +19,25 @@ func (p *Program) bodies(m *module) {
 		r.push(d)
 		c := &fnCtx{p: p, m: m, r: r, info: m.info, owner: d}
 		c.open()
+		start := len(m.info.Diags.Items)
 		switch d := d.(type) {
 		case *ast.FnDecl:
 			c.fn(d)
+			c.finish()
+			// effects and contracts only for a definition without type errors (cascade)
+			ok := true
+			for _, dg := range m.info.Diags.Items[start:] {
+				if !dg.IsWarning() && diag.Phase(dg.Code) == 0 {
+					ok = false
+				}
+			}
+			if sigs := m.fns[d.Name]; len(sigs) > 0 && sigs[0].Node == d {
+				c.checkEffects(d, sigs[0], ok)
+				if ok {
+					c.checkContracts(d)
+				}
+			}
+			continue
 		case *ast.ExampleDecl:
 			c.inTest = true
 			c.lines(d.Lines)
@@ -113,10 +129,14 @@ func producesValue(s ast.Stmt) bool {
 }
 
 func (c *fnCtx) contract(ct *ast.Contract) {
+	c.inContract = true
 	t := c.infer(ct.Cond, tBool)
+	c.inContract = false
 	if !c.p.u.unify(t, tBool) && !isErr(t) {
 		c.r.report("E402", ct.Cond, "Bool", t.String(), nil, "a contract must be a Bool expression, got %s", t.String())
+		return
 	}
+	c.contracts = append(c.contracts, ct)
 }
 
 // finish reports unresolved binding types (E208) and unused lets (W221).
@@ -293,6 +313,9 @@ func (c *fnCtx) stmt(s ast.Stmt) bool {
 		var ts []*Type
 		switch it.Kind {
 		case KList, KChan:
+			if it.Kind == KChan {
+				c.useEff(s, []string{"task"}, "for over a channel")
+			}
 			ts = []*Type{it.Args[0]}
 		case KMap:
 			ts = []*Type{it.Args[0], it.Args[1]}
@@ -422,6 +445,7 @@ func (c *fnCtx) branch(b *ast.Block, res *Type, value bool) *Type {
 }
 
 func (c *fnCtx) selectStmt(s *ast.Select, want *Type, value bool) *Type {
+	c.useEff(s, []string{"task"}, "select")
 	res := want
 	for _, a := range s.Arms {
 		c.r.push(a)

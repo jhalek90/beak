@@ -1,0 +1,6 @@
+module capnames
+  intent "The needs line caps the functions' effects"
+  needs db.read,lgo
+
+fn _ok(k:Str)->Result<Bool,Str>!{db.read}
+  db.has("t",k)

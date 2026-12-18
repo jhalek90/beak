@@ -1,0 +1,8 @@
+{"code":"E202","file":"invalid/tasks.beak","at":"#6","msg":"type mismatch: expected Int, got Str","expected":"Int","got":"Str"}
+{"code":"E202","file":"invalid/tasks.beak","at":"#8","msg":"type mismatch: expected Opt<Int>, got Opt<Str>","expected":"Opt<Int>","got":"Opt<Str>"}
+{"code":"E214","file":"invalid/tasks.beak","at":"#b","msg":"a spawn argument refers to var n; read it into a let first","got":"n"}
+{"code":"E214","file":"invalid/tasks.beak","at":"#h","msg":"a lambda refers to var k; read it into a let first","got":"k"}
+{"code":"E214","file":"invalid/tasks.beak","at":"#l","msg":"a lambda refers to var k; read it into a let first","got":"k"}
+{"code":"E218","file":"invalid/tasks.beak","at":"#n","msg":"Chan<Int> has no equality (Fn, Chan and Task values cannot be compared)","got":"Chan<Int>"}
+{"code":"E202","file":"invalid/tasks.beak","at":"#q","msg":"recv needs a channel, got List<Int>","expected":"Chan<T>","got":"List<Int>"}
+{"code":"E202","file":"invalid/tasks.beak","at":"#t","msg":"type mismatch: expected Str, got Int (no implicit conversions: write str(wait(t)))","expected":"Str","got":"Int","fix":[{"op":"replace","id":"t","text":"str(wait(t))"}],"sum":"6e5eef37"}

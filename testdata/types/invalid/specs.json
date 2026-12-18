@@ -1,0 +1,6 @@
+{"code":"E207","file":"invalid/specs.beak","at":"#b","msg":"duplicate example name \"dup\""}
+{"code":"E202","file":"invalid/specs.beak","at":"#e","msg":"type mismatch: expected Bool, got Int","expected":"Bool","got":"Int"}
+{"code":"E202","file":"invalid/specs.beak","at":"#g","msg":"given db installs a fake for the effect db: its value must be a fake such as memdb(...)","expected":"a fake (memdb, fixed_clock, seeded, mem_fs)","got":"Int"}
+{"code":"E207","file":"invalid/specs.beak","at":"#t","msg":"duplicate spec name \"dup\""}
+{"code":"E219","file":"invalid/specs.beak","at":"#i","msg":"no generator for Fn(Int)->Int: a spec cannot draw Fn, Chan or Task values","got":"Fn(Int)->Int"}
+{"code":"E219","file":"invalid/specs.beak","at":"#i","msg":"no generator for Chan<Int>: a spec cannot draw Fn, Chan or Task values","got":"Chan<Int>"}

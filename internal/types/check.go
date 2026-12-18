@@ -33,6 +33,8 @@ type Info struct {
 	mod    *module
 	// bindings in source order, per definition, for the types dump
 	binds map[ast.Node][]binding
+	// effects declared and used per function (beak show --effects)
+	effects map[*ast.FnDecl]*fnEffects
 }
 
 type binding struct {
@@ -54,6 +56,9 @@ type FnSig struct {
 	Effects []string
 	Node    *ast.FnDecl
 	Private bool
+	// badEffects is set when the signature names an unknown effect (E303); the body's effects
+	// are then not compared with it
+	badEffects bool
 }
 
 type aliasInfo struct {
@@ -110,7 +115,7 @@ func Check(files []*File) (infos []*Info) {
 	p := &Program{mods: map[string]*module{}, prelude: sharedPrelude()}
 	for _, f := range files {
 		info := &Info{File: f, Diags: &diag.List{File: f.Name}, Types: map[ast.Expr]*Type{},
-			Checks: map[ast.Expr]*Type{}, binds: map[ast.Node][]binding{}}
+			Checks: map[ast.Expr]*Type{}, binds: map[ast.Node][]binding{}, effects: map[*ast.FnDecl]*fnEffects{}}
 		infos = append(infos, info)
 		if f.AST == nil || f.AST.Module == nil {
 			continue
@@ -146,6 +151,11 @@ func Check(files []*File) (infos []*Info) {
 	for _, info := range infos {
 		if info.mod != nil {
 			p.signatures(info.mod)
+		}
+	}
+	for _, info := range infos {
+		if info.mod != nil {
+			p.checkNeeds(info.mod)
 		}
 	}
 	for _, info := range infos {
@@ -535,6 +545,7 @@ func (p *Program) resolveType(r *reporter, m *module, t ast.Type, tparams map[st
 			ft.Ret = tUnit
 		}
 		if t.Effects != nil {
+			p.checkEffectNames(r, t.Effects.List)
 			for _, e := range t.Effects.List {
 				ft.Effects = append(ft.Effects, e.Name)
 			}

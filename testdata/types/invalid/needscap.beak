@@ -1,0 +1,12 @@
+module needscap
+  intent "A function declares an effect outside needs"
+  needs db.read
+
+fn _ok(k:Str)->Result<Bool,Str>!{db.read}
+  db.has("t",k)
+
+fn _writes(k:Str)->Result<Unit,Str>!{db.write}
+  db.delete("t",k)
+
+fn _logs(k:Str)
+  log.info(k)

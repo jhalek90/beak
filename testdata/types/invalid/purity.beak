@@ -1,0 +1,32 @@
+module purity
+  intent "Contracts must be pure, and E404 for contracts that are always false"
+
+fn _count(k:Str)->Int!{db.read}
+  req unwrap_or(db.has("t",k),false)
+  ens result>=0
+  1
+
+fn _lambda_in_req(ks:List<Str>)->Int!{db.read}
+  req ks|>all(k=>unwrap_or(db.has("t",k),false))
+  len(ks)
+
+fn _never(n:Int{>=1})->Int
+  req n<0
+  n
+
+fn _const()->Int
+  req 1>2
+  1
+
+fn _ens_false(xs:List<Int>)->Int{>=0}
+  ens result<0 or false
+  len(xs)
+
+fn _and(n:Int)->Int
+  req n>0 and not true
+  n
+
+fn _fine(n:Int{>=1})->Int
+  req n<10
+  ens result>=1
+  n

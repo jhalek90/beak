@@ -1,0 +1,1 @@
+{"code":"E303","file":"invalid/capnames.beak","at":"#3","msg":"unknown effect lgo; the effects are fs fs.read fs.write db db.read db.write http clock random env log task","expected":"fs fs.read fs.write db db.read db.write http clock random env log task","got":"lgo"}
