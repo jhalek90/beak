@@ -50,16 +50,16 @@ module ingest "ingest.beak"
             arm Err(msg_2) @43:9
               return (prim http.reply 500 (map:Map<Str,Str> "error" msg_2)) @43:9
   example "new keys are written, known keys skipped" @45:1
-    given-fake db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str> "k1"))) @46:3
-    given-fake clock:Fake = (prim fixed_clock 100) @47:3
+    given-fake{db} db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str> "k1"))) @46:3
+    given-fake{clock} clock:Fake = (prim fixed_clock 100) @47:3
     given body:Str = "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},\n {\"key\":\"k2\",\"sensor\":\"s1\",\"value\":2.0,\"at\":20},\n {\"key\":\"k3\",\"sensor\":\"s2\",\"value\":0.5,\"at\":30}]" @48:3
     expect-eq (call handle!{db.read,db.write,clock} (record Request method="POST" body=body)) (prim http.reply 200 (record ingest.Tally written=2 skipped=1 rejected=0)) @53:3
   example "readings from the future are rejected" @55:1
-    given-fake db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str>))) @56:3
-    given-fake clock:Fake = (prim fixed_clock 100) @57:3
+    given-fake{db} db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str>))) @56:3
+    given-fake{clock} clock:Fake = (prim fixed_clock 100) @57:3
     given body:Str = "[{\"key\":\"k9\",\"sensor\":\"s1\",\"value\":3.0,\"at\":500}]" @58:3
     expect-eq (call handle!{db.read,db.write,clock} (record Request method="POST" body=body)) (prim http.reply 200 (record ingest.Tally written=0 skipped=0 rejected=1)) @59:3
   example "wrong method and bad JSON" @61:1
-    given-fake db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str>))) @62:3
+    given-fake{db} db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str>))) @62:3
     expect-eq (field status (call handle!{db.read,db.write,clock} (record Request method="GET" body=""))) 405 @63:3
     expect-eq (field status (call handle!{db.read,db.write,clock} (record Request method="POST" body="[{"))) 400 @64:3

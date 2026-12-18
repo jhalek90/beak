@@ -182,15 +182,17 @@ type Test struct {
 type Stmt interface{ stmt() }
 
 // Let binds a new local. Mutable marks a Beak var. Value nil declares the local without a value
-// (a temporary that later Assign statements set on every path).
+// (a temporary that later Assign statements set on every path). Fake names the effect module a
+// given replaces (given db=memdb(...)); it is the Beak name, while Name may carry a suffix (db_2)
+// when the given is repeated or shadows another binding.
 type Let struct {
 	Src     Src
 	Name    string
 	Type    *Type
 	Value   Expr
 	Mutable bool
-	Given   bool // a given line of an example or spec
-	Fake    bool // a given that installs an effect fake (given db=memdb(...))
+	Given   bool   // a given line of an example or spec
+	Fake    string // the effect module whose fake this given installs ("db", "clock", ...), else ""
 }
 
 // Assign sets a local.
@@ -214,8 +216,9 @@ type If struct {
 	Else []Stmt
 }
 
-// Match tries the arms in order on the subjects (atoms: locals or literals); exactly one arm
-// runs (the checker proved exhaustiveness).
+// Match tries the arms in order on the subjects; exactly one arm runs (the checker proved
+// exhaustiveness). Subjects are any expressions (calls, trapping arithmetic) and are evaluated
+// once, left to right, before the first arm is tried.
 type Match struct {
 	Src      Src
 	Subjects []Expr

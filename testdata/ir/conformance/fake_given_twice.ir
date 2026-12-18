@@ -1,0 +1,13 @@
+module fake_given_twice "fake_given_twice.beak"
+  intent "a repeated given replaces the fake again; the effect is the given's name, not the local's"
+  fn stamp()->Int!{clock} @4:1
+    intent "The current time"
+    body
+      return (prim clock.now!{clock}) @6:3
+  example "the second given wins" @8:1
+    given-fake{clock} clock:Fake = (prim fixed_clock 5) @9:3
+    given-fake{clock} clock_2:Fake = (prim fixed_clock 6) @10:3
+    expect-eq (call stamp!{clock}) 6 @11:3
+  spec "a given after a forall of the same name" forall(clock:Int) @13:1
+    given-fake{clock} clock_2:Fake = (prim fixed_clock 7) @15:3
+    expect-eq (call stamp!{clock}) 7 @16:3

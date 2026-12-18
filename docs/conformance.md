@@ -48,11 +48,12 @@ the code of the failing line and the shrunk input). Lines starting with `--` are
 2. Run each example; record `pass`, or the trap code the generated code raised (`BeakTrap` with
    its code), or `E601` for a false `expect`.
 3. Compare with the manifest. An example whose outcome is a trap code must raise exactly that
-   code; `pass` must pass. `E604` may be reported as a hang caught by a timeout on targets whose
-   runtime cannot detect deadlock (spec.md 9).
-4. `E606` lines exist for the reference interpreter, which runs task examples under several
-   schedules; an emitter checks only that the example's first `expect` (`len`) holds and may skip
-   the line.
+   code; `pass` must pass. Every target ports the interpreter's scheduler (emitters.md, Tasks),
+   so it detects deadlock and reports `E604` itself.
+4. `E606` lines: like the interpreter, a target re-runs an example that used a task or channel
+   under schedules 1 and 2 and reports `E606` when its results differ from schedule 0 (Python
+   does since M4b); a target under construction may defer these lines (`conform.Deferral`), never
+   pass them silently.
 5. Spec lines: an emitter that runs specs as property tests must report `E603` for the same
    specs. The shrunk input matches only if it ports the generator and shrinker of semantics.md
    section 11 exactly (SplitMix64, FNV-1a seed); otherwise it compares the outcome code only.

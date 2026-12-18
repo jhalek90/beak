@@ -167,8 +167,8 @@ func (d *dumper) stmt(s Stmt) {
 	case *Let:
 		kw := "let"
 		switch {
-		case s.Fake:
-			kw = "given-fake"
+		case s.Fake != "":
+			kw = "given-fake{" + s.Fake + "}"
 		case s.Given:
 			kw = "given"
 		case s.Mutable:

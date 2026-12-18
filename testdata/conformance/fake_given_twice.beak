@@ -1,0 +1,16 @@
+module fake_given_twice
+  intent "a repeated given replaces the fake again; the effect is the given's name, not the local's"
+
+fn stamp()->Int!{clock}
+  intent "The current time"
+  clock.now()
+
+example "the second given wins"
+  given clock=fixed_clock(5)
+  given clock=fixed_clock(6)
+  expect stamp()==6
+
+spec "a given after a forall of the same name"
+  forall clock:Int
+  given clock=fixed_clock(7)
+  expect stamp()==7

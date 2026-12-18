@@ -565,7 +565,10 @@ func (f *fnLower) stmt(s ast.Stmt, sk sink) {
 	case *ast.Given:
 		v := f.expr(s.Value)
 		t := v.TypeOf()
-		fake := t.Kind == TNamed && t.Module == "" && t.Name == "Fake" && effectModules[s.Name]
+		fake := ""
+		if t.Kind == TNamed && t.Module == "" && t.Name == "Fake" && effectModules[s.Name] {
+			fake = s.Name
+		}
 		f.emit(&Let{Src: src, Name: f.declare(s.Name, t), Type: t, Value: v, Given: true, Fake: fake})
 	case *ast.Expect:
 		e := &Expect{Src: src, Text: f.ml.source(s.Cond)}
