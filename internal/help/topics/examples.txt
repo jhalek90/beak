@@ -1,0 +1,12 @@
+Beak examples and specs
+
+  example "name"
+    given x=...        bind a value (or a fake for an effect: given db=memdb(...))
+    expect f(x)==42    a Bool; a failing comparison reports expected and got
+
+  spec "name"
+    forall a:Int{1..9},b:List<Int>
+    expect property(a,b)
+
+Tables build record lists in given and expect lines: `given evs=Event[order,at]` followed by
+indented rows `"A-1",10`. Running them (beak test) arrives in M3. See spec.md section 10.

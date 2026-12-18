@@ -1,0 +1,13 @@
+Beak syntax (style A)
+
+One file is one module: name.beak starts with `module name`, an indented `intent "..."` line and
+an optional `needs` line. Blocks indent by exactly 2 spaces; tabs are an error. One statement per
+line. A line starting with `|>` continues the previous line; brackets join lines.
+
+Names: lower_case for values, functions, fields, modules and effects; UpperCase for types and
+enum cases. Notes are `-- text` lines and attach to the next node; there are no other comments.
+
+Precedence, loosest first: lambda / inline if / inline match / spawn, or, and, not,
+comparisons (no chaining), |>, + -, * / %, unary -, postfix (call, .field, ?).
+
+Full grammar: docs/grammar.md. One-page summary: beak help cheatsheet.

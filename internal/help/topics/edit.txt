@@ -1,0 +1,5 @@
+Beak edit protocol (planned)
+
+Node ids live in the committed sidecar .beak/ids/, not in the text. `beak show --ids` prints an
+edit view with ` #id` on node lines, and `beak edit` applies a batch of id-based edits. These
+arrive in M1b and M7; today `#` in source text is error E102. See spec.md section 5.

@@ -1,0 +1,8 @@
+Beak types
+
+Built in: Int (64-bit) Big Float Dec Str Bool Unit List<T> Map<K,V> Opt<T> Result<T,E> Chan<T>
+Task<T> Fn(A)->B!{effects}. Records: `type Name` with indented `field:Type` lines. Aliases and
+refinement types: `type Qty=Int{>=0}`. Enums: `enum Step=A|B|C`, or one `|Case(field:T)` per line.
+
+Refinements: Int{>=0} Int{1..30} Str{len>=1} Str{len 1..64} Str{re r"[A-Z]+"}.
+`beak check` in M1a checks syntax only; type checking arrives in M2. See spec.md section 7.
