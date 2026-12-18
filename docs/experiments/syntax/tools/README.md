@@ -18,7 +18,7 @@ The numbers in `results.md` were made with Python 3.10 and tiktoken 0.14.0.
 | script | what it does |
 |---|---|
 | `assign_ids.py FILE...` | Replaces `#@` node markers with stable 4-char base-36 ids (`#k3a9`), in place. |
-| `count_tokens.py > ../results.md` | Counts tokens, chars and lines for every program in every style and for the Go and Python baselines. It strips the ids for the plain numbers, re-spells them for the 3-char and sequential variants, builds the sidecar map and measures the cheat sheets. |
+| `count_tokens.py > ../results.md` | Counts tokens, chars and lines for every program in every style and for the Go and Python baselines. It strips the ids for the plain numbers, re-spells them for the 3-char and sequential variants, builds the sidecar map and measures the cheat sheets. With file arguments (`count_tokens.py FILE...`) it only counts those files. |
 | `check.py STYLE FILE...` | Runs the structural checker for one style (`a` to `e`, in `checkers/`). It is a parser-level check only: no types or names are resolved. |
 | `score_guess.py > ../guess/SCORES.md` | Pulls W1/W2 and the FIX edit out of each `guess/<style>/answer.md`, runs them through the checker, applies the edit to the seeded-bug `plan.beak` and compares the result with the reference. The extracted files it writes are git-ignored. |
 | `make_guess_prompts.py` | Builds `guess/<style>/prompt.md` from `guess/PROMPT_TEMPLATE.md`, the style's cheat sheet, its `retry.beak` (read test) and its `plan.beak` with one seeded bug (fix test). |
