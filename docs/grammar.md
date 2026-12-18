@@ -196,7 +196,9 @@ The canonical text carries no ids. `beak show --ids` prints an **edit view**: th
 ` #<id>` appended to the first line of every node that has an id (section 5.2 of `spec.md` lists the
 node kinds; [ids.md](ids.md) the exact list). An id is 1 to 3 base-36 characters (`#7`, `#1k`).
 A node whose first line ends inside a multi-line raw string gets its id on the line that closes the
-string *(proposed)*. The first line of the view is a note `-- <file> sum <checksum>`. The edit view
+string *(proposed)*. The cases of a one-line enum and the arms of an inline match have ids too; when
+several nodes share a line, their ids follow in source order, the line's own node first
+(`enum Step=A|B #2 #3 #4`). The first line of the view is a note `-- <file> sum <checksum>`. The edit view
 is for reading only; the parser accepts it only in `beak sync --from-view` (*proposed*, not built
 yet), and everywhere else `#` is `E102`.
 

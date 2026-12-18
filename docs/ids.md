@@ -31,10 +31,10 @@ These node kinds, with the `kind` word the sidecar uses:
 | `use` | a `use` line |
 | `type`, `enum`, `fn`, `example`, `spec` | a top-level definition |
 | `field` | a record field (one line of a `type` block) |
-| `case` | an enum case in the one-case-per-line form; the cases of a one-line enum (`enum Step=A\|B`) share the enum's line and have no ids of their own |
+| `case` | an enum case, in the one-case-per-line form or inline in a one-line enum (`enum Step=A\|B`) |
 | `req`, `ens` | a contract line |
 | `let`, `var`, `set` (assignment), `expr` (expression statement, inline `if`/`match` included), `if` (block if statement), `match` (block match statement), `for`, `while`, `select`, `return`, `break`, `continue` | a statement, at any depth |
-| `arm` | a block `match` arm or a `select` arm (inline arms `\|A->1` are part of their line) |
+| `arm` | a `match` arm, block or inline (`match x\|A->1\|B->2`), or a `select` arm |
 | `given`, `expect`, `forall` | a line of an example or spec |
 | `row` | a table row |
 
@@ -85,7 +85,10 @@ d 3.1 var 52f1 written
 - Then one row per node, sorted by path (which is source order):
   `<id> <path> <kind> <fp> [<name>]`.
   - `fp`, the fingerprint: the first 4 hex digits of the SHA-256 of the node's first line in
-    canonical form, without its indentation.
+    canonical form, without its indentation. An inline node (a case of a one-line enum, an arm of
+    an inline match) shares its line, so its fingerprint is taken over its own text as it would
+    stand on a line of its own: `|Red` for a case, `Some(v)->v` for an arm. A node that switches
+    between the inline and the block form therefore keeps its fingerprint, and its id.
   - `name`, optional: the name the node defines or binds (definition, field, case, `let`, `var`,
     assignment target, `given`, the first `for` binder, `use`, `module`); absent for the others
     and for `_`. This fifth column is an addition to spec.md 5.3 (see open item 14 there): it lets
@@ -161,13 +164,18 @@ type Reading #2
 - ` #<id>` goes at the end of the first line of every node that has an id (grammar.md 2.8). A node
   whose first line ends inside a multi-line raw string (`given body=r"""`) gets its id at the end
   of the line that closes the string instead, so the id never reads as string content.
+- When several nodes share a line, their ids follow in source order: the node the line belongs to
+  first, then the inline cases or arms left to right. `enum Step=Placed|Packed #2 #3 #4` is the
+  enum `#2` with cases `#3` and `#4`; in `let n=match c|Red->1|Blue->2 #7 #8 #9` the `let` is `#7`
+  and the arms are `#8` and `#9`.
 - Removing every ` #id` suffix and the header gives the canonical text back.
-- `beak show FILE --node ID` prints the header and only that node's lines (with its children).
+- `beak show FILE --node ID` prints the header and only that node's lines (with its children); for
+  an inline node, its whole line.
 - The edit view is for reading; `#` in a `.beak` file is `E102`.
 
 Cost: on the biggest example (`examples/ingest.beak`, 46 ids) the edit view is 811 tokens against
 674 for the plain text, 20% more (o200k_base, `docs/experiments/syntax/tools/count_tokens.py`);
-over all five examples 3869 against 3206 tokens, 21% more. Reading without ids costs nothing
+over all five examples 3899 against 3206 tokens, 22% more (the inline cases and arms add 30). Reading without ids costs nothing
 extra, which is why the ids live in a sidecar (D5).
 
 ## 7. Code

@@ -694,10 +694,12 @@ behavior described here until the owner decides:
 15. **Files outside a project.** A sidecar path is relative to the directory with `beak.toml`.
     Without one, `beak fmt` only formats, and `beak sync`, `beak show --ids` and `beak edit` refuse
     the file (exit 4). So `examples/` has no sidecars. Proposed: keep.
-16. **Nodes without ids.** Cases of a one-line enum (`enum Step=A|B`), inline match arms and
-    function `intent` lines share a line with another node or are part of it, so they have no ids;
-    spec section 5.2 lists every case and every arm. An enum without payloads whose cases carry
-    notes stays in the one-case-per-line form so the notes keep their place. Proposed: keep.
+16. **Nodes without ids.** Function `intent` lines are part of their function and have no id.
+    Decided by the owner (2026-12-17): cases of a one-line enum (`enum Step=A|B`) and inline match
+    arms do have ids, as section 5.2 says; their ids follow the line's own id in source order in
+    the edit view, and `beak edit` refuses ops on them (`E506`, replace their line's node). An enum
+    without payloads whose cases carry notes stays in the one-case-per-line form so the notes keep
+    their place. Proposed: keep.
 17. **`beak check` and a missing sidecar.** Decided by the owner (2026-12-17): for a file inside a
     project, `beak check` reports a missing sidecar as warning `W509` (a new file passes until its
     first sync), a corrupt one as `E505` and a stale one as `E501` (errors, "run beak sync").
