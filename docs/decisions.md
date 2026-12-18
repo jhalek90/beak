@@ -93,9 +93,44 @@ may use compact positional record tables (to be validated).
 Why: escaped JSON and regexes cost tokens; every guess-test agent asked what `filter` on a map
 returns; example data was 37% of the experiment's tokens.
 
+## D10 Answers to the v0.2 open items (2026-12-17)
+
+The owner accepted the proposed answers to all twelve open items of the first `spec.md` v0.2 draft:
+
+1. A function waits for every task it spawned before it returns (structured concurrency). `select`
+   is in v1 with `recv` arms only, the first ready arm in source order wins, plus `else`; no send arms,
+   no timeouts.
+2. Contract and refinement checks stay on in generated code by default (`contracts=false` in
+   `beak.toml` strips them). An example cannot expect a trap in v1.
+3. A value flowing into a refined type gets an inserted runtime check that traps; a literal that
+   violates it is a compile error. Prelude parsers return `Err` instead of trapping.
+4. No explicit type arguments in expressions; a typed `let` gives the type.
+5. `Dec`: at most 28 significant digits, no `/`, `div(a,b,places)` rounds half to even. `Float`
+   text: shortest round-trip, exponent form at 1e21 and above or below 1e-6. `Str`: no
+   normalization, no `s[i]` operator (`at(s,i)` by code point).
+6. Tables (`Type[f1,f2]` plus one row per line) in `given` and `expect` lines only. A guess test on
+   them is still recommended before v1 is frozen.
+7. In `ens` on a `Result`/`Opt` return, `result` is the `Ok`/`Some` value; the contract holds
+   trivially on `Err`/`None`.
+8. Format: a pipeline breaks one stage per line at 3+ stages; payload enums one case per line,
+   payload-free enums on one line; no line-width limit; a space between a closing `>` and `=`.
+9. `beak merge BASE OURS THEIRS` is added as a command (git merge driver), for M7.
+10. Effects: the fixed v1 set `fs db http clock random env log task` with `.read`/`.write` children;
+    blocking effects (`task http db fs`) make functions async in Python and C#; no effect
+    polymorphism for user higher-order functions.
+11. `intent` is required on every function whose name does not start with `_` (the open item asked
+    "every function or only non-private ones"; the narrower rule was chosen so private helpers stay
+    cheap).
+12. Target errors map back through ids kept in the IR and a `beak.map` source map per target; the
+    LLM-assisted pass is optional, pinned, and can never change behavior. Still open: `dist/`
+    scaffolding, versioning promises, a DCO for emitters.
+
+Why: each answer was the one `spec.md` already used as its working rule; accepting them lets M1
+start on a fixed grammar.
+
 ## How v0.2 applied them (2026-12-17)
 
 Task #1418 wrote these into `spec.md` v0.2 and `docs/grammar.md`. Where a decision needed more
 detail, the detail is marked *proposed* there and the questions are in `spec.md` section 19 (for
 example the table syntax, the pipeline break threshold and structured concurrency). None of D1 to D9
-was changed.
+was changed. D10 then recorded the owner's answers to those questions.

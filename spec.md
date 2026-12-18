@@ -15,7 +15,7 @@ The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
 
 Companion documents: [docs/grammar.md](docs/grammar.md) (formal grammar of syntax A),
 [docs/cheatsheet.md](docs/cheatsheet.md) (the one-page sheet for agents), [examples/](examples/)
-(five complete programs), [docs/decisions.md](docs/decisions.md) (D1 to D9 with reasons).
+(five complete programs), [docs/decisions.md](docs/decisions.md) (D1 to D10 with reasons).
 
 ## 1. What Beak is
 
@@ -172,17 +172,16 @@ ids; unmatched old ids are retired (never reused) and reported as `W508`.
   Diagnostics of the edited file (type errors and so on) follow as in section 13; they do not undo
   the edit.
 
-### 5.5 Merges (proposed)
+### 5.5 Merges (decided, D10)
 
 `beak merge BASE OURS THEIRS` is a three-way merge at node level, usable as a git merge driver for
 `.beak` files and their sidecars. Nodes changed on only one side merge; a node changed on both sides
 (same id) is a conflict `E503`: the tool keeps OURS for that node, lists each conflict as a
-diagnostic and exits 3. Beak text never contains conflict markers. *(Not in the requested command
-list; see open item 9.)*
+diagnostic and exits 3. Beak text never contains conflict markers. It ships in M7 (D10).
 
 ## 6. Syntax
 
-Status: decided (D4, D6, D7, D9); the grammar's own choices are proposed.
+Status: decided (D4, D6, D7, D9, D10); a few grammar details are marked proposed in grammar.md.
 
 - **Style A** (D4): indentation-based blocks and English keywords. The formal grammar, the keyword
   list, the precedence table and the lookahead notes are in [docs/grammar.md](docs/grammar.md).
@@ -191,19 +190,20 @@ Status: decided (D4, D6, D7, D9); the grammar's own choices are proposed.
   case per line with a leading `|`. `beak fmt` and every write by the toolchain produce exactly this
   form; two spellings of one program MUST NOT both be canonical. Exact rules: grammar section 2.7.
 - **Comments** (D7): there are no prose, block or doc comments. `intent "..."` strings describe
-  modules (required) and functions. Agent notes are one line each, start with `--`, attach to the
+  modules and functions; `intent` is required on a module and on every function whose name does
+  not start with `_` (D10, `E220`). Agent notes are one line each, start with `--`, attach to the
   next node, survive edits and are kept by the formatter.
 - **Literals** (D9): raw strings `r"..."` and multi-line `r"""..."""`; interpolation `{x}` with
   `{{` and `}}` for literal braces; `.name` gives an enum case's name; numbers `1_000`, `0x1F`,
   `1.5`, `1e3` (Float), `12.50d` (Dec), `123n` (Big); positional record tables in examples
-  (proposed form: grammar section 4.9).
+  (grammar section 4.9, D10).
 - **Not in v1**: null, exceptions, macros, inheritance, operator overloading, implicit conversions,
   shared mutable state, tuples, explicit type arguments in expressions, or-patterns (full list:
   grammar section 5).
 
 ## 7. Types and values
 
-Status: decided (D3) for the numeric and string rules; the rest proposed.
+Status: decided (D3, D10).
 
 ### 7.1 Numbers
 
@@ -221,15 +221,15 @@ Status: decided (D3) for the numeric and string rules; the rest proposed.
 - There are no implicit conversions: `1+1.5` is a type error. Conversions are prelude functions:
   `float(i)`, `int(x)` (truncates; traps if out of range or NaN), `dec(x)`, `big(x)`, `str(x)`.
 - `Dec` keeps its scale: `12.50d` prints as `12.50`. `+` and `-` give the larger scale, `*` the sum
-  of scales. **Open (item 5):** precision limit, division and rounding. Proposal: at most 28
-  significant digits (exceeding traps), no `/` on `Dec`, `div(a,b,places)` rounds half to even.
+  of scales. A `Dec` has at most 28 significant digits; exceeding that traps (`E611`). There is no
+  `/` on `Dec`: `div(a,b,places)` divides and rounds half to even (D10).
 
 ### 7.2 Strings and booleans
 
 - `Str` is UTF-8 text. `len(s)` counts code points, and positions (`at(s,i)`, `slice(s,a,b)`) are
   code-point indexes. There is no index operator (`s[i]`). Comparison and sorting are by code point,
   which equals UTF-8 byte order; emitters MUST use ordinal comparison (for example
-  `StringComparer.Ordinal` in C#). No Unicode normalization is applied (open item 5).
+  `StringComparer.Ordinal` in C#). No Unicode normalization is applied (D10).
 - `Bool` is `true` or `false`; `and`, `or` short-circuit. `Unit` has the single value `()`.
 
 ### 7.3 Records, enums, aliases
@@ -265,7 +265,7 @@ Status: decided (D3) for the numeric and string rules; the rest proposed.
   its scale; `Str` as is at top level and quoted inside collections; `Bool` as `true`/`false`;
   cases as `Name` or `Name(1,"a")`; records as `Type{f:1,g:"a"}`; lists `[1,2]`; maps `{"a":1}` in
   key order; `()`. All forms are tight Beak literals.
-- `Float` text (D3: fixed and specified; algorithm proposed): the shortest decimal that reads back
+- `Float` text (D3, D10): the shortest decimal that reads back
   to the same double; integral values keep `.0` (`3.0`); exponent form `1e+21` / `1e-7` when the
   magnitude is at least 1e21 or below 1e-6; `NaN`, `Inf`, `-Inf`.
 
@@ -281,13 +281,13 @@ a trap. Emitters lower a trap to the target's panic or an uncaught prelude error
 
 ## 8. Effects
 
-Status: decided (D8); the effect list and the rules for function values proposed.
+Status: decided (D8, D10).
 
 - A function is pure unless its signature declares effects after the return type: `!{db.read,db.write}`.
   **The signature is the source of truth**: the body MUST NOT use an effect the signature does not
   declare (`E301`, with a fix that edits the signature). Declaring an effect the body does not use is
   a warning (`W305`).
-- v1 effects (proposed): `fs` (`fs.read`, `fs.write`), `db` (`db.read`, `db.write`), `http`
+- v1 effects (D10): `fs` (`fs.read`, `fs.write`), `db` (`db.read`, `db.write`), `http`
   (outgoing requests), `clock`, `random`, `env`, `log`, `task` (section 9). A parent effect covers
   its children: `db` allows `db.read` and `db.write`. Unknown effect names are `E303`.
 - Using an effect means calling a prelude function that has it, calling a user function that
@@ -309,14 +309,14 @@ Status: decided (D8); the effect list and the rules for function values proposed
 
 ## 9. Concurrency
 
-Status: decided (D1); the construct details proposed.
+Status: decided (D1, D10).
 
 One model: lightweight **tasks** that communicate over typed **channels**, with no shared mutable
 state.
 
 - `spawn f(a,b)` evaluates the arguments, starts a task running the call and gives a `Task<T>`.
   `wait(t)` blocks until the task ends and gives its value.
-- **Structured** (proposed): a function that spawned tasks waits for all of them before it returns,
+- **Structured** (D10): a function that spawned tasks waits for all of them before it returns,
   even without `wait`. No task outlives the call that started it.
 - `let ch:Chan<T> =chan(n)` makes a FIFO channel with capacity `n` (0 = unbuffered). `send(ch,v)`
   blocks while the channel is full. `recv(ch)` blocks while it is empty and open, and gives
@@ -333,7 +333,7 @@ state.
   blocked) as `E604`; generated code may hang instead (Go's runtime reports it).
 - Programs MUST NOT depend on scheduling order. The reference interpreter uses a seeded scheduler,
   and `beak test` runs each example that uses `task` under several schedules (default 3) and reports
-  `E606` if the results differ (proposed).
+  `E606` if the results differ.
 - **Lowering**: Go: goroutines, buffered channels, a `sync.WaitGroup` per spawning call, and
   `select` as a non-blocking pass in source order followed by a blocking `select`. Python: `asyncio`
   tasks in a `TaskGroup`, a prelude channel class over `asyncio.Queue` with close, `async def` for
@@ -343,7 +343,7 @@ state.
 
 ## 10. Contracts, refinements, examples and specs
 
-Status: decided where noted (D8); the rest proposed.
+Status: decided (D8, D10).
 
 ### 10.1 Contracts
 
@@ -352,9 +352,10 @@ Status: decided where noted (D8); the rest proposed.
   is `E403`. `req`, `ens` and `result` are reserved words (D8).
 - Contracts may call only pure functions (D8, `E401`).
 - For a function returning `Result<T,E>` or `Opt<T>`, `result` in `ens` is the `Ok`/`Some` value,
-  and the `ens` holds trivially on `Err`/`None` (proposed, open item 7).
+  and the `ens` holds trivially on `Err`/`None` (D10).
 - A failed contract traps (`E613`, `E614`). `beak test` always checks contracts. Generated code
-  checks them too unless `beak.toml` sets `contracts=false` (open item 2). The checker MAY report a
+  checks them too unless `beak.toml` sets `contracts=false` (D10). An example cannot expect a trap
+  in v1. The checker MAY report a
   contract it can prove false at compile time as `E404`.
 
 ### 10.2 Refinement types
@@ -365,7 +366,7 @@ Status: decided where noted (D8); the rest proposed.
 - `T{p}` is a subtype of `T`: a refined value can be used where `T` is expected.
 - A `T` value flows into `T{p}` (an argument, a record field, a return value, an assignment) through
   a check. A literal that violates it is a compile error (`E204`); otherwise the compiler inserts a
-  runtime check that traps (`E615`) (proposed, open item 3). `json.decode` and the other prelude
+  runtime check that traps (`E615`) (D10). `json.decode` and the other prelude
   parsers check refinements and return `Err` instead of trapping, so untrusted input never traps.
 - Spec generators produce only values that satisfy the refinements.
 
@@ -377,7 +378,7 @@ Status: decided where noted (D8); the rest proposed.
 - A failing `expect` is `E601`; when it is a comparison, `expected` and `got` hold both sides in text
   form. A trap during an example is reported with its trap code.
 - Tables (`Type[f1,f2]` plus rows) build lists of records compactly; they are allowed only in
-  `given` and `expect` lines (D9, form proposed, open item 6).
+  `given` and `expect` lines (D9, form D10).
 
 ### 10.4 Fakes
 
@@ -385,7 +386,7 @@ An example or spec may call effectful functions. Each effect is served by a dete
 `db` an empty in-memory store, `clock` a fixed time 0, `random` a fixed seed, `env` empty, `fs` an
 empty in-memory file system, `log` captured, `http` no network (calls return `Err`), `task` the
 interpreter's scheduler. `given db=memdb(...)`, `given clock=fixed_clock(100)` and the like replace a
-fake: a `given` whose name is an effect module installs that fake (proposed).
+fake: a `given` whose name is an effect module installs that fake.
 
 ### 10.5 Specs
 
@@ -415,7 +416,7 @@ Status: proposed (the catalog is open). Small on purpose; no `use` needed.
 
 ## 12. Toolchain commands
 
-Status: proposed (the command list is decided).
+Status: decided (the command list, plus `beak merge` by D10); flags proposed.
 
 One binary, `beak`. Diagnostics go to standard output, one per line: compact text by default
 (`E301 src/ingest.beak:21:7 #1k effect db.write used but not declared`), or JSON lines with
@@ -445,8 +446,7 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 | `beak explain CODE` | the meaning of a diagnostic code: cause, a minimal wrong and right example, the usual fix | 0, 2 |
 | `beak help [TOPIC]` | without a topic, the topic list; `beak help cheatsheet` prints the cheat sheet; other topics: syntax, types, effects, tasks, contracts, examples, edit, errors, commands | 0, 2 |
 | `beak bench [TASK...] [--target T]` | run the benchmark suite (section 16) and print a JSON report of tokens, rounds and pass rates | 0, 1, 4 |
-
-`beak merge BASE OURS THEIRS` (section 5.5) is proposed in addition (open item 9).
+| `beak merge BASE OURS THEIRS` | three-way node merge, usable as a git merge driver (section 5.5) | 0, 3 (conflict), 4 |
 
 ## 13. Errors as data
 
@@ -506,7 +506,7 @@ are. Codes starting with `W` are warnings and never change the exit code.
 | range | area | first codes (proposed) |
 |---|---|---|
 | E1xx | syntax and lexing | E101 tab, E102 `#` in text, E103 indentation, E104 Int literal too large, E105 bad string or interpolation, E106 chained comparison, E107 unexpected token, E108 unclosed bracket, E109 line-ending expression not at end of line |
-| E2xx | names and types | E201 unknown name, E202 type mismatch, E203 refinement on wrong type, E204 literal violates refinement, E205 missing field, E206 unknown field, E207 duplicate definition, E208 type cannot be inferred (add a typed `let`), E209 wrong argument count, E210 unused value, E211 match not exhaustive, E212 `?` in a function of another family, E213 ambiguous case name, E214 lambda or spawn refers to a `var`, E215 table header or row mismatch, E216 table outside an example or spec, E217 assignment to a `let` or parameter, E218 no equality or order for this type, E219 no generator for a spec parameter |
+| E2xx | names and types | E201 unknown name, E202 type mismatch, E203 refinement on wrong type, E204 literal violates refinement, E205 missing field, E206 unknown field, E207 duplicate definition, E208 type cannot be inferred (add a typed `let`), E209 wrong argument count, E210 unused value, E211 match not exhaustive, E212 `?` in a function of another family, E213 ambiguous case name, E214 lambda or spawn refers to a `var`, E215 table header or row mismatch, E216 table outside an example or spec, E217 assignment to a `let` or parameter, E218 no equality or order for this type, E219 no generator for a spec parameter, E220 missing `intent` |
 | E3xx | effects | E301 effect used but not declared, E302 effect outside the module's `needs`, E303 unknown effect, E304 spawned call exceeds the caller's effects, W305 declared effect not used |
 | E4xx | contracts | E401 effectful call in a contract or refinement, E402 contract is not `Bool`, E403 `result` outside `ens`, E404 contract provably false |
 | E5xx | ids and edits | E501 stale checksum, E502 unknown id, E503 merge conflict on a node, E504 edit result does not parse, E505 sidecar missing or corrupt, E506 op not valid for this node kind, W508 ids lost in sync |
@@ -517,7 +517,7 @@ are. Codes starting with `W` are warnings and never change the exit code.
 
 ## 14. Compiler pipeline and IR
 
-Status: decided (the pipeline shape); IR details proposed; the LLM-assisted pass is open.
+Status: decided (the pipeline shape; source maps and the LLM-assisted pass by D10); IR details proposed.
 
 Source → lexer and parser (grammar.md) → AST with ids from the sidecar → name resolution → type
 check (refinements, exhaustiveness) → effect check → contract rules → lowering to the **IR** →
@@ -539,7 +539,7 @@ The IR is deterministic in content and order (declarations sorted as in the sour
 interpreter** runs the IR and defines the semantics; every target is differentially tested against
 it.
 
-**LLM-assisted pass** (open): the deterministic core decides all semantics. An optional LLM pass may
+**LLM-assisted pass** (D10): the deterministic core decides all semantics. An optional LLM pass may
 choose idiomatic names and library mappings in generated code; its result is pinned in `.beak/` and
 `dist/` so rebuilds are byte-identical, and it can never change behavior (the conformance suite must
 still pass).
@@ -596,13 +596,13 @@ Status: decided (method); tasks proposed.
 ## 17. License
 
 Status: decided. Apache-2.0, see `LICENSE` and `NOTICE`. Whether new target emitters need a DCO is
-open (item 12).
+open (section 19).
 
 ## 18. Milestones
 
 Status: proposed.
 
-- **M0** (done): repo basics, syntax experiment (`docs/experiments/syntax/`), decisions D1 to D9,
+- **M0** (done): repo basics, syntax experiment (`docs/experiments/syntax/`), decisions D1 to D10,
   this spec v0.2, the grammar, the cheat sheet and the examples.
 - **M1**: in Go: lexer, parser, AST, canonical formatter (`beak fmt`), id sidecar (`beak show --ids`,
   `beak sync`). Done when every file in `examples/` parses and formats to itself.
@@ -618,40 +618,14 @@ Status: proposed.
 
 ## 19. Open items
 
-Status: open. Each is a question for the owner, most important first; the spec text uses the
-proposed answer until it is decided.
+Status: open. On 2026-12-17 the owner accepted the proposed answers to the twelve open items of
+the first v0.2 draft; they are decision D10 in [docs/decisions.md](docs/decisions.md) and are
+written into the sections above. Still open:
 
-1. **Structured concurrency and `select`.** Should a function always wait for every task it spawned
-   before returning (proposed: yes)? Is `select` in v1 at all (proposed: `recv` arms, source-order
-   priority, `else`; no send arms, no timeouts), given D1's "maps cleanly to all three" rule?
-2. **Traps in production.** Overflow, division by zero and failed contracts stop the program (D3 plus
-   "no exceptions"). Should generated code keep contract and refinement checks on by default
-   (proposed: yes, `contracts=false` strips them)? Should an example be able to expect a trap
-   (proposed: not in v1)?
-3. **Refinement checks.** When a plain `Int` flows into `Int{>=0}`, insert a runtime check that traps
-   (proposed), or require an explicit check that returns `Result`?
-4. **No explicit type arguments in expressions.** `json.decode<List<Reading>>(s)` from the
-   experiment is gone; agents write `let rows:Result<List<Reading>,Str> =json.decode(s)`. Is the
-   extra annotation acceptable for an LL(1) parser?
-5. **Numeric and text edge cases (D3).** `Dec`: 28 significant digits, no `/`, `div(a,b,places)`
-   half to even? `Float` text: shortest round-trip with the thresholds of section 7.5? `Str`: no
-   normalization? There is no `s[i]` index operator (only `at`); is that what D3 meant by "indexed
-   by code point"?
-6. **Tables (D9, "to be validated").** `Event[order,step,at]` plus rows, only in `given` and
-   `expect`. Run a guess test before freezing it?
-7. **`ens` on `Result`/`Opt` returns.** `result` is the `Ok`/`Some` value and the contract holds on
-   `Err`/`None` (proposed). Or should `ens` see the whole `Result`?
-8. **Canonical format details (D6).** Pipelines break at 3+ stages; enums with payloads go one case
-   per line; no line-width limit; a space before `=` after a closing `>` (`let m:Map<Str,Int> ={}`).
-   Agreed?
-9. **Merges need a command.** D2/D5 promise node-level merges, which needs `beak merge` as a git
-   merge driver; it is not in the command list. Add it (proposed for M7)?
-10. **Effects.** The fixed v1 set (`fs db http clock random env log task`, with `.read`/`.write`
-    children), blocking effects driving async in Python and C#, and no effect polymorphism for user
-    higher-order functions. Agreed?
-11. **`intent` on functions.** D7 says intent strings describe modules and functions. Required on
-    modules; should it be required on every function, or only on non-private ones?
-12. **Carried over from v0.1:** how target compiler and runtime errors map back to ids (the IR keeps
-    ids and `beak.map` is proposed); whether `dist/` includes project scaffolding (`go.mod`,
-    `pyproject.toml`, `.csproj`); versioning and compatibility promises for the language and the
-    generated output; the scope and pinning of the LLM-assisted pass; a DCO for emitter contributions.
+1. **`dist/` scaffolding.** Whether `dist/<target>/` includes a project file (`go.mod`,
+   `pyproject.toml`, `.csproj`) and how generated tests are packaged.
+2. **Versioning.** Compatibility promises for the language, the generated output and the prelude.
+3. **Contributions.** Whether new target emitters need a DCO or contributor agreement.
+4. **Table validation.** Tables (D10) are adopted; a cheat-sheet guess test on them is still worth
+   running before v1 is frozen.
+5. **Prelude catalog.** The function list in section 11 is a starting point, not a closed list.
