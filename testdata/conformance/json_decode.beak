@@ -1,0 +1,31 @@
+module json_decode
+  intent "json.decode builds typed values and checks refinements"
+
+type Reading
+  key:Str{len 1..8}
+  value:Float
+  count:Int{>=0}
+  note:Opt<Str>
+
+fn parse(s:Str)->Result<List<Reading>,Str>
+  intent "Decode readings"
+  json.decode(s)
+
+fn ok(s:Str)->Bool
+  intent "Whether it decodes"
+  parse(s) is Ok
+
+example "valid"
+  given r=parse(r"""[{"key":"k1","value":1.5,"count":2}]""")
+  expect r==Ok([Reading{key:"k1",value:1.5,count:2,note:None}])
+  expect ok(r"""[{"key":"k","value":1,"count":0,"note":"n","extra":true}]""")
+  expect ok("[]")
+
+example "invalid"
+  expect not ok(r"""[{"key":"","value":1.5,"count":2}]""")
+  expect not ok(r"""[{"key":"k","value":1.5,"count":-1}]""")
+  expect not ok(r"""[{"key":"k","value":1.5,"count":2.5}]""")
+  expect not ok(r"""[{"key":"k","value":1.5}]""")
+  expect not ok(r"""[{"key":"k",""")
+  expect not ok(r"""{"key":"k"}""")
+  expect not ok("[] []")

@@ -1,0 +1,14 @@
+module refine_re
+  intent "Pattern refinements are full matches"
+
+type Sku=Str{re r"[A-Z]{2}-[0-9]+"}
+
+fn sku(s:Str)->Sku
+  intent "As a SKU"
+  s
+
+example "matches"
+  expect sku("AB-12")=="AB-12"
+
+example "partial match is not enough"
+  expect sku("xAB-12")==""

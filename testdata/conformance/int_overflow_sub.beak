@@ -1,0 +1,10 @@
+module int_overflow_sub
+  intent "Int subtraction traps on overflow"
+
+fn sub(a:Int,b:Int)->Int
+  intent "Subtract"
+  a-b
+
+example "min minus one traps"
+  given low=sub(-9_223_372_036_854_775_807,1)
+  expect sub(low,1)==0

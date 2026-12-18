@@ -1,0 +1,9 @@
+module conv_nan
+  intent "int of NaN traps"
+
+fn toi(x:Float)->Int
+  intent "Convert"
+  int(x)
+
+example "nan"
+  expect toi(0.0/0.0)==0

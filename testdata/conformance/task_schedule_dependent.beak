@@ -1,0 +1,21 @@
+module task_schedule_dependent
+  intent "Collecting results in arrival order depends on the schedule (E606)"
+
+fn tag(out:Chan<Str>,s:Str)!{task}
+  intent "Send one tag"
+  send(out,s)
+
+fn arrival()->List<Str>!{task}
+  intent "Three tasks race to one channel; no sort"
+  let out:Chan<Str> =chan(3)
+  let _=spawn tag(out,"a")
+  let _=spawn tag(out,"b")
+  let _=spawn tag(out,"c")
+  var got:List<Str> =[]
+  for _ in range(0,3)
+    got=got+[unwrap_or(recv(out),"?")]
+  got
+
+example "arrival order"
+  expect len(arrival())==3
+  expect arrival()==["a","b","c"]

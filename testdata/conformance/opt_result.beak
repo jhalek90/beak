@@ -1,0 +1,28 @@
+module opt_result
+  intent "Opt and Result, unwrap_or, ok_or and ? propagation"
+
+fn half(n:Int)->Result<Int,Str>
+  intent "Half of an even number"
+  if n%2==0 then Ok(n/2) else Err("odd {n}")
+
+fn quarter(n:Int)->Result<Int,Str>
+  intent "Half twice; the first error returns"
+  let h=half(n)?
+  half(h)
+
+fn first_even(xs:List<Int>)->Opt<Int>
+  intent "The first even element, doubled"
+  let x=find(xs,x=>x%2==0)?
+  Some(x*2)
+
+example "propagation"
+  expect quarter(8)==Ok(2)
+  expect quarter(6)==Err("odd 3")
+  expect quarter(5)==Err("odd 5")
+  expect first_even([1,4,6])==Some(8)
+  expect first_even([1,3])==None
+  expect unwrap_or(half(3),0)==0
+  expect unwrap_or(Some(1),0)==1
+  expect ok_or(None,"none")==Err("none")
+  expect ok_or(Some(1),"none")==Ok(1)
+  expect str(Ok([1]))=="Ok([1])"

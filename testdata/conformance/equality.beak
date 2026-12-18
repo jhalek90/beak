@@ -1,0 +1,19 @@
+module equality
+  intent "== is structural on lists, maps, records and cases"
+
+type Point
+  x:Int
+  y:Int
+
+enum Shape
+  |Dot(at:Point)
+  |Line(from:Point,to:Point)
+
+example "structural"
+  expect [1,2]==[1,2]
+  expect [1,2]!=[2,1]
+  expect Point{x:1,y:2}==Point{x:1,y:2}
+  expect Line(Point{x:0,y:0},Point{x:1,y:1})!=Line(Point{x:0,y:0},Point{x:1,y:2})
+  expect Dot(Point{x:1,y:1})==Dot(Point{x:1,y:1})
+  expect Some([1])==Some([1])
+  expect {"a":[1]}=={"a":[1]}

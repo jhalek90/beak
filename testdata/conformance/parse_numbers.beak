@@ -1,0 +1,20 @@
+module parse_numbers
+  intent "parse_int, parse_float and parse_dec give Opt"
+
+example "parsing"
+  expect parse_int("42")==Some(42)
+  expect parse_int("+7")==Some(7)
+  expect parse_int("-0")==Some(0)
+  expect parse_int(" 42")==None
+  expect parse_int("1e3")==None
+  expect parse_int("1_000")==None
+  expect parse_float("1.5")==Some(1.5)
+  expect parse_float("1e3")==Some(1000.0)
+  expect parse_float("abc")==None
+  expect parse_float("Inf")==Some(1.0/0.0)
+  expect parse_dec("12.50")|>map_text=="Some(12.50)"
+  expect parse_dec("1e3")==None
+
+fn map_text(o:Opt<Dec>)->Str
+  intent "Text of an optional Dec"
+  str(o)

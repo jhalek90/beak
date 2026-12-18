@@ -1,0 +1,10 @@
+module task_deadlock_send
+  intent "A send nobody receives is a deadlock"
+
+fn stuck()!{task}
+  intent "Unbuffered send without a receiver"
+  let ch:Chan<Int> =chan(0)
+  send(ch,1)
+
+example "deadlock"
+  expect stuck()==()

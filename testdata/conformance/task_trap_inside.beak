@@ -1,0 +1,14 @@
+module task_trap_inside
+  intent "A trap in a task stops the run with its code"
+
+fn divide(n:Int)->Int
+  intent "Divide by n"
+  100/n
+
+fn run()->Int!{task}
+  intent "The task divides by zero"
+  let t=spawn divide(0)
+  wait(t)
+
+example "trap in a task"
+  expect run()==0

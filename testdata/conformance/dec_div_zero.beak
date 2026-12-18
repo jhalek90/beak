@@ -1,0 +1,9 @@
+module dec_div_zero
+  intent "div by a zero Dec traps"
+
+fn d(a:Dec,b:Dec)->Dec
+  intent "Divide"
+  div(a,b,2)
+
+example "divide by zero"
+  expect d(1d,0.00d)==0d

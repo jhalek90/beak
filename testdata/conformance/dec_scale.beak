@@ -1,0 +1,17 @@
+module dec_scale
+  intent "Dec keeps its scale: + and - take the larger, * the sum"
+
+fn total(a:Dec,b:Dec)->Dec
+  intent "Sum"
+  a+b
+
+example "scale rules"
+  expect str(12.50d)=="12.50"
+  expect str(total(1.5d,2.25d))=="3.75"
+  expect str(total(1.50d,1.5d))=="3.00"
+  expect str(1.5d*1.25d)=="1.875"
+  expect str(2.00d-0.5d)=="1.50"
+  expect str(-0.05d)=="-0.05"
+  expect str(dec(12))=="12"
+  expect 1.0d==1.00d
+  expect 1.05d>1.0d

@@ -1,0 +1,9 @@
+module conv_float_range
+  intent "int of a Float out of range traps"
+
+fn toi(x:Float)->Int
+  intent "Convert"
+  int(x)
+
+example "too large"
+  expect toi(1e30)==0

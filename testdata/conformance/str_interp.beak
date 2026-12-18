@@ -1,0 +1,12 @@
+module str_interp
+  intent "Interpolation uses the text form; Str is as is at top level, quoted inside"
+
+example "interpolation"
+  given n=3
+  given xs=["a","b"]
+  given s="x"
+  expect "{n}+{n}={n+n}"=="3+3=6"
+  expect "{s}"=="x"
+  expect "{xs}"==r"""["a","b"]"""
+  expect "{{literal}}"==r"{literal}"
+  expect "{1.0} {2.50d} {true} {()}"=="1.0 2.50 true ()"

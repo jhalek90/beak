@@ -1,0 +1,32 @@
+module task_select
+  intent "select takes the first ready arm in source order, else when none is ready"
+
+fn pick(a:Chan<Int>,b:Chan<Int>)->Str!{task}
+  intent "Which arm runs"
+  select
+    x=recv(a)->"a {x}"
+    y=recv(b)->"b {y}"
+    else->"none"
+
+fn scene(fill_a:Bool,fill_b:Bool)->Str!{task}
+  intent "Prepare channels and select"
+  let a:Chan<Int> =chan(1)
+  let b:Chan<Int> =chan(1)
+  if fill_a
+    send(a,1)
+  if fill_b
+    send(b,2)
+  pick(a,b)
+
+fn closed_arm()->Str!{task}
+  intent "A closed channel is ready and gives None"
+  let a:Chan<Int> =chan(1)
+  let b:Chan<Int> =chan(1)
+  close(b)
+  pick(a,b)
+
+example "priority"
+  expect scene(true,true)=="a Some(1)"
+  expect scene(false,true)=="b Some(2)"
+  expect scene(false,false)=="none"
+  expect closed_arm()=="b None"

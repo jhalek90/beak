@@ -1,0 +1,10 @@
+module spec_trap
+  intent "A trap inside a spec is a counterexample too"
+
+fn inv(n:Int)->Int
+  intent "100 divided by n"
+  100/n
+
+spec "inverse is defined"
+  forall n:Int{-3..3}
+  expect inv(n)!=1000

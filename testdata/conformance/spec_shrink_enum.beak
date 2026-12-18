@@ -1,0 +1,18 @@
+module spec_shrink_enum
+  intent "A failing spec shrinks an enum to an earlier case"
+
+enum Op
+  |Noop
+  |Add(n:Int)
+  |Mul(n:Int)
+
+fn apply(op:Op,x:Int)->Int
+  intent "Apply one op"
+  match op
+    Noop->x
+    Add(n)->x+n
+    Mul(n)->x*n
+
+spec "ops keep zero"
+  forall op:Op
+  expect apply(op,0)==0 and op is Noop

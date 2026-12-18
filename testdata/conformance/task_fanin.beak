@@ -1,0 +1,26 @@
+module task_fanin
+  intent "Workers on a pool; results sorted, so every schedule agrees"
+
+fn square(jobs:Chan<Int>,out:Chan<Int>)!{task}
+  intent "Square jobs until the channel closes"
+  for j in jobs
+    send(out,j*j)
+
+fn squares(xs:List<Int>,n:Int{1..8})->List<Int>!{task}
+  intent "Fan out and back in"
+  let jobs:Chan<Int> =chan(len(xs))
+  let out:Chan<Int> =chan(len(xs))
+  for x in xs
+    send(jobs,x)
+  close(jobs)
+  let pool=range(0,n)|>map(_=>spawn square(jobs,out))
+  for t in pool
+    wait(t)
+  close(out)
+  var got:List<Int> =[]
+  for v in out
+    got=got+[v]
+  sort(got)
+
+example "three workers"
+  expect squares([3,1,2,4],3)==[1,4,9,16]

@@ -1,0 +1,17 @@
+module int_arith
+  intent "Int arithmetic: precedence, truncating division, remainder sign"
+
+fn calc(a:Int,b:Int)->Int
+  intent "Mix of operators"
+  a+b*2-a/b
+
+example "precedence and division"
+  expect calc(7,2)==8
+  expect 7/2==3
+  expect -7/2==-3
+  expect 7/-2==-3
+  expect 7%3==1
+  expect -7%3==-1
+  expect 7%-3==1
+  expect -(3-5)==2
+  expect 0x1F+1_000==1031

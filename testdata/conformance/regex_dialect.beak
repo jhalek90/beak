@@ -1,0 +1,24 @@
+module regex_dialect
+  intent "matches and re refinements use the portable regex dialect, full match"
+
+example "full match"
+  expect matches("abc",r"[a-z]+")
+  expect not matches("abc1",r"[a-z]+")
+  expect matches("ab-12",r"(ab|cd)-\d{2,3}")
+  expect not matches("ab-1",r"(ab|cd)-\d{2,3}")
+  expect matches("x.y",r"x\.y")
+  expect not matches("xzy",r"x\.y")
+  expect matches("",r"a*")
+
+example "ascii classes"
+  expect matches("7",r"\d")
+  expect not matches("٣",r"\d")
+  expect matches("_a9",r"\w+")
+  expect not matches("é",r"\w")
+  expect matches("é",r".")
+
+example "outside the dialect never matches"
+  expect not matches("A",r"(?i)a")
+  expect not matches("a",r"\pL")
+  expect not matches("a",r"[[:alpha:]]")
+  expect not matches("a",r"(")

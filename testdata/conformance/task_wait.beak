@@ -1,0 +1,15 @@
+module task_wait
+  intent "spawn gives a Task; wait gives its value"
+
+fn slow(n:Int)->Int
+  intent "Sum up to n"
+  sum(range(0,n+1))
+
+fn both(a:Int,b:Int)->Int!{task}
+  intent "Two tasks, waited in order"
+  let ta=spawn slow(a)
+  let tb=spawn slow(b)
+  wait(ta)*1000+wait(tb)
+
+example "values"
+  expect both(3,4)==6010

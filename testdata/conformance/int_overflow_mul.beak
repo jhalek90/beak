@@ -1,0 +1,12 @@
+module int_overflow_mul
+  intent "Int multiplication traps on overflow"
+
+fn mul(a:Int,b:Int)->Int
+  intent "Multiply"
+  a*b
+
+example "large product is fine"
+  expect mul(3_037_000_499,3_037_000_499)==9_223_372_030_926_249_001
+
+example "one more traps"
+  expect mul(3_037_000_500,3_037_000_500)==0

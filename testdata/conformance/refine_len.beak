@@ -1,0 +1,22 @@
+module refine_len
+  intent "Length refinements on Str and List are checked"
+
+type Code=Str{len 1..3}
+
+fn code(s:Str)->Code
+  intent "As a code"
+  s
+
+fn pair(xs:List<Int>)->List<Int>{len==2}
+  intent "Exactly two"
+  xs
+
+example "lengths hold"
+  expect code("héé")=="héé"
+  expect pair([1,2])==[1,2]
+
+example "too long traps"
+  expect code("abcd")==""
+
+example "wrong list length traps"
+  expect pair([1])==[]

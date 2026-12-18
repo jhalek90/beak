@@ -1,0 +1,30 @@
+module spec_pass
+  intent "Specs that hold: generators honor refinements"
+
+type Box
+  w:Int{1..10}
+  h:Int{1..10}
+
+spec "ranges hold"
+  forall n:Int{-5..5},m:Int{>=100}
+  expect n>=-5 and n<=5 and m>=100
+
+spec "string lengths hold"
+  forall s:Str{len 2..4}
+  expect len(s)>=2 and len(s)<=4
+
+spec "patterns hold"
+  forall s:Str{re r"[a-c]{3}-[0-9]"}
+  expect len(s)==5 and matches(s,r"[a-c]{3}-[0-9]")
+
+spec "record fields hold"
+  forall b:Box
+  expect b.w*b.h>=1 and b.w*b.h<=100
+
+spec "maps have distinct keys"
+  forall m:Map<Str,Int>
+  expect len(keys(m))==len(m) and keys(m)==sort(keys(m))
+
+spec "lists stay small"
+  forall xs:List<Int>
+  expect len(xs)<=8

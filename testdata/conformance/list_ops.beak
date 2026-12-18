@@ -1,0 +1,26 @@
+module list_ops
+  intent "List functions of the prelude"
+
+example "lists"
+  given xs=[3,1,2]
+  expect len(xs)==3
+  expect xs+[4]==[3,1,2,4]
+  expect first(xs)==Some(3)
+  expect last(xs)==Some(2)
+  expect at(xs,1)==Some(1)
+  expect at(xs,5)==None
+  expect slice(xs,1,2)==[1]
+  expect slice(xs,2,9)==[2]
+  expect reverse(xs)==[2,1,3]
+  expect range(2,5)==[2,3,4]
+  expect range(5,2)==[]
+  expect sum(xs)==6
+  expect fold(xs,10,(a,x)=>a-x)==4
+  expect any(xs,x=>x>2)
+  expect all(xs,x=>x>0)
+  expect find(xs,x=>x<3)==Some(1)
+  expect flat_map(xs,x=>[x,x])==[3,3,1,1,2,2]
+  expect distinct([1,2,1,3,2])==[1,2,3]
+  expect count([1,2,1],1)==2
+  expect 2 in xs
+  expect xs|>map(x=>x*10)|>filter(x=>x>10)==[30,20]

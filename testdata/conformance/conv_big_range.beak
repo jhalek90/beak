@@ -1,0 +1,9 @@
+module conv_big_range
+  intent "int of a Big out of range traps"
+
+fn toi(x:Big)->Int
+  intent "Convert"
+  int(x)
+
+example "two to the 64"
+  expect toi(pow(2n,64))==0

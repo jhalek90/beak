@@ -1,0 +1,10 @@
+module str_order
+  intent "Strings compare and sort by code point (ordinal)"
+
+example "ordinal order"
+  expect "a"<"b"
+  expect "Z"<"a"
+  expect "é">"z"
+  expect "ab"<"b"
+  expect ""<"a"
+  expect sort(["b","a","é","Z","aa"])==["Z","a","aa","b","é"]

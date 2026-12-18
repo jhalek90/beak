@@ -1,0 +1,15 @@
+module conversions
+  intent "Conversions between number types"
+
+example "conversions"
+  expect int(2.9)==2
+  expect int(-2.9)==-2
+  expect float(3)==3.0
+  expect str(dec(0.1))=="0.1"
+  expect str(dec(2.50))=="2.5"
+  expect str(big(1e20))=="100000000000000000000"
+  expect int(12.99d)==12
+  expect int(-12.99d)==-12
+  expect float(1.25d)==1.25
+  expect str(float(7n))=="7.0"
+  expect str(big(-3.7))=="-3"

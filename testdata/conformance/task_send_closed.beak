@@ -1,0 +1,11 @@
+module task_send_closed
+  intent "Send on a closed channel traps"
+
+fn bad()!{task}
+  intent "Send after close"
+  let ch:Chan<Int> =chan(1)
+  close(ch)
+  send(ch,1)
+
+example "send after close"
+  expect bad()==()

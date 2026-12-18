@@ -1,0 +1,6 @@
+module spec_shrink_int
+  intent "A failing spec shrinks an Int toward zero"
+
+spec "small numbers"
+  forall n:Int
+  expect n<10

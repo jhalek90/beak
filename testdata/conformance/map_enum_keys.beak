@@ -1,0 +1,20 @@
+module map_enum_keys
+  intent "Payload-free enum keys order by declaration; group_by keeps element order"
+
+enum Level=Low|Mid|High
+
+type Reading
+  level:Level
+  value:Int
+
+example "enum keys"
+  given m={High:3,Low:1,Mid:2}
+  expect keys(m)==[Low,Mid,High]
+  expect str(m)==r"{Low:1,Mid:2,High:3}"
+
+example "group_by"
+  given rs=Reading[level,value]
+    High,1
+    Low,2
+    High,3
+  expect rs|>group_by(.level)|>map((k,v)=>v|>map(.value))=={Low:[2],High:[1,3]}

@@ -1,0 +1,12 @@
+module dec_overflow
+  intent "A Dec of more than 28 significant digits traps"
+
+fn grow(x:Dec)->Dec
+  intent "Times ten"
+  x*10d
+
+example "28 digits fit"
+  expect str(grow(999_999_999_999_999_999_999_999_999d))=="9999999999999999999999999990"
+
+example "29 digits trap"
+  expect grow(9_999_999_999_999_999_999_999_999_999d)==0d

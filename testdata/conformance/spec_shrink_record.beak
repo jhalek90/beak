@@ -1,0 +1,10 @@
+module spec_shrink_record
+  intent "A failing spec shrinks record fields, respecting refinements"
+
+type Pt
+  x:Int{>=1}
+  y:Int
+
+spec "sum stays small"
+  forall p:Pt
+  expect p.x+p.y<5

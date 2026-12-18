@@ -1,0 +1,10 @@
+module int_overflow_neg
+  intent "Negating the smallest Int traps"
+
+fn neg(a:Int)->Int
+  intent "Negate"
+  -a
+
+example "negating min traps"
+  given low=-9_223_372_036_854_775_807-1
+  expect neg(low)==0

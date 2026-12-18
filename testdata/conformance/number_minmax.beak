@@ -1,0 +1,13 @@
+module number_minmax
+  intent "abs, min and max on numbers and lists"
+
+example "min and max"
+  expect min(3,1)==1
+  expect max(3,1)==3
+  expect min(2.5,-1.0)==-1.0
+  expect max([4,9,2])==Some(9)
+  expect min([4,9,2])==Some(2)
+  expect max(["b","a"])==Some("b")
+  expect abs(-2.5)==2.5
+  expect abs(-3n)==3n
+  expect str(abs(-1.50d))=="1.50"

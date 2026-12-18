@@ -1,0 +1,9 @@
+module int_div_zero
+  intent "Int division by zero traps"
+
+fn d(a:Int,b:Int)->Int
+  intent "Divide"
+  a/b
+
+example "divide by zero"
+  expect d(1,0)==0

@@ -1,0 +1,13 @@
+module str_at_slice
+  intent "at and slice use code-point positions; slice clamps"
+
+example "positions"
+  expect at("héllo",1)==Some("é")
+  expect at("abc",3)==None
+  expect at("abc",-1)==None
+  expect slice("héllo",1,3)=="él"
+  expect slice("abc",2,10)=="c"
+  expect slice("abc",-5,1)=="a"
+  expect slice("abc",2,1)==""
+  expect find("héllo","l")==Some(2)
+  expect find("abc","z")==None

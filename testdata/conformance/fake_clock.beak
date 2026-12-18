@@ -1,0 +1,13 @@
+module fake_clock
+  intent "clock.now is 0 by default; fixed_clock replaces it"
+
+fn stamp()->Int!{clock}
+  intent "The current time"
+  clock.now()
+
+example "default"
+  expect stamp()==0
+
+example "fixed"
+  given clock=fixed_clock(100)
+  expect stamp()==100

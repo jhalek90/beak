@@ -1,0 +1,9 @@
+module str_len
+  intent "len counts code points, not bytes"
+
+example "lengths"
+  expect len("hello")==5
+  expect len("héllo")==5
+  expect len("€")==1
+  expect len("😀")==1
+  expect len("")==0

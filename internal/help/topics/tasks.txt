@@ -6,4 +6,6 @@ Chan<T>; `send`, `recv` (gives Opt<T>), `close`, and `for x in ch` receive until
 All of these need the `task` effect, and a spawned call's effects must be within the caller's
 (E304). Channels are typed: send(ch,v) needs v:T. A lambda or a spawn argument cannot refer to a
 var (E214): tasks share only channels. A function waits for the tasks it spawned before it
-returns. A deadlock traps at run time (E604). See spec.md section 9 and docs/effects.md.
+returns. A deadlock traps at run time (E604). beak test runs task examples under several
+schedules and reports E606 when results differ: sort results instead of relying on arrival
+order. See spec.md section 9, docs/effects.md and docs/semantics.md section 6.

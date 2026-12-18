@@ -1,0 +1,16 @@
+module int_min_div
+  intent "The smallest Int divided by -1 overflows; its remainder is 0"
+
+fn d(a:Int,b:Int)->Int
+  intent "Divide"
+  a/b
+
+fn r(a:Int,b:Int)->Int
+  intent "Remainder"
+  a%b
+
+example "remainder is zero"
+  expect r(-9_223_372_036_854_775_807-1,-1)==0
+
+example "quotient overflows"
+  expect d(-9_223_372_036_854_775_807-1,-1)==0
