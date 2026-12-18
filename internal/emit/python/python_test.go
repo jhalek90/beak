@@ -2,6 +2,7 @@ package python
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
 	"os"
 	"path/filepath"
@@ -95,7 +96,7 @@ func TestDeterministic(t *testing.T) {
 // TestHeaders checks the header and the package files.
 func TestHeaders(t *testing.T) {
 	for _, f := range build(t, examplesIR(t), "examples") {
-		if f.Path == "beak_rt.py" {
+		if f.Path == "beak_rt.py" || strings.HasSuffix(f.Path, ".beakmap") {
 			continue
 		}
 		if f.Path == "README.md" || f.Path == "pyproject.toml" {
@@ -266,4 +267,47 @@ func FuzzEmit(f *testing.F) {
 			t.Fatal(err)
 		}
 	})
+}
+
+// TestSourceMap checks the .beakmap sidecars: valid JSON, ascending Python lines that exist in
+// the module, each mapped to a location in the module's own Beak file.
+func TestSourceMap(t *testing.T) {
+	files := build(t, examplesIR(t), "examples")
+	byPath := map[string]string{}
+	for _, f := range files {
+		byPath[f.Path] = string(f.Data)
+	}
+	n := 0
+	for path, data := range byPath {
+		if !strings.HasSuffix(path, ".beakmap") {
+			continue
+		}
+		n++
+		var m struct {
+			File  string           `json:"file"`
+			Lines [][2]interface{} `json:"lines"`
+		}
+		if err := json.Unmarshal([]byte(data), &m); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		py := strings.Split(byPath[strings.TrimSuffix(path, ".beakmap")+".py"], "\n")
+		last := 0
+		for _, l := range m.Lines {
+			line := int(l[0].(float64))
+			at := l[1].(string)
+			if line <= last || line > len(py) || strings.TrimSpace(py[line-1]) == "" {
+				t.Errorf("%s: bad line %d", path, line)
+			}
+			if !strings.HasPrefix(at, m.File+":") {
+				t.Errorf("%s: location %q is not in %s", path, at, m.File)
+			}
+			last = line
+		}
+		if len(m.Lines) == 0 {
+			t.Errorf("%s: empty", path)
+		}
+	}
+	if n != 5 {
+		t.Errorf("%d source maps, want 5", n)
+	}
 }

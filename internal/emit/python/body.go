@@ -251,6 +251,7 @@ type testEntry struct {
 // ---- statements ----
 
 func (w *writer) stmt(s ir.Stmt) {
+	w.markStmt(s)
 	switch s := s.(type) {
 	case *ir.Let:
 		if s.Value == nil {

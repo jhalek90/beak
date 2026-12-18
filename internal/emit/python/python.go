@@ -53,11 +53,13 @@ func (e *Emitter) Emit(p *ir.Program, cfg emit.Config) ([]emit.File, error) {
 	var names []string
 	tested := false
 	for _, m := range p.Modules {
-		src, tests, err := g.module(m, cfg)
+		mg, src, err := g.module(m, cfg)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", m.File, err)
 		}
+		tests := mg.tests
 		files = append(files, emit.File{Path: pkg + "/" + pyName(m.Name) + ".py", Data: []byte(src)})
+		files = append(files, emit.File{Path: pkg + "/" + pyName(m.Name) + ".beakmap", Data: mg.beakmap()})
 		names = append(names, pyName(m.Name))
 		if len(tests) > 0 {
 			tested = true
@@ -280,13 +282,15 @@ type modGen struct {
 	descOf  map[string]string // type text -> constant name
 	lamN    int
 	tests   []testEntry
+	marks   []mark   // statement starts, for the source map
+	srcMap  []string // "pyline beak-location" lines of the .beakmap sidecar, by line
 }
 
-func (g *program) module(m *ir.Module, cfg emit.Config) (string, []testEntry, error) {
+func (g *program) module(m *ir.Module, cfg emit.Config) (*modGen, string, error) {
 	mg := &modGen{g: g, m: m, cfg: cfg, imports: map[string]bool{}, needs: map[string]bool{},
 		tvars: map[string]bool{}, descOf: map[string]string{}}
 	out, err := mg.run()
-	return out, mg.tests, err
+	return mg, out, err
 }
 
 func (mg *modGen) run() (out string, err error) {
@@ -364,9 +368,14 @@ func (mg *modGen) run() (out string, err error) {
 			b.WriteString(d + "\n")
 		}
 	}
+	base := map[*strings.Builder]int{}
+	base[&fns] = b.Len()
 	b.WriteString(fns.String())
+	base[&exs] = b.Len()
 	b.WriteString(exs.String())
-	return b.String(), nil
+	out = b.String()
+	mg.lineMap(out, base)
+	return out, nil
 }
 
 func docText(s string) string {

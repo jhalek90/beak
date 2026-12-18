@@ -63,19 +63,65 @@ _NAN = float("nan")
 
 
 class BeakTrap(Exception):
-    """A Beak runtime trap: ``code`` (E611...), ``msg``, and the Beak node id or None."""
+    """A Beak runtime trap: ``code`` (E611...), ``msg``, and the Beak location: ``node`` is the
+    node id or ``file:line:col`` given by the generated code (refinement checks, contracts), and
+    ``where`` the location of the innermost Beak statement, found through the module's source
+    map (.beakmap) when the trap escapes (locate)."""
 
     def __init__(self, code, msg, node=None):
         super().__init__(code, msg, node)
         self.code = code
         self.msg = msg
         self.node = node
+        self.where = None
 
     def __str__(self):
         s = self.code + " " + self.msg
         if self.node:
-            s += " at #" + str(self.node)
+            n = str(self.node)
+            s += " at " + (n if n.startswith("#") or ":" in n else "#" + n)
+        elif self.where:
+            s += " at " + self.where
         return s
+
+
+_maps = {}
+
+
+def _beakmap(path):
+    """The source map of a generated module: sorted [(python line, beak location)]."""
+    m = _maps.get(path)
+    if m is None:
+        m = []
+        try:
+            with open(path[:-3] + ".beakmap", encoding="utf-8") as f:
+                m = [(int(n), at) for n, at in json.load(f)["lines"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            m = []
+        _maps[path] = m
+    return m
+
+
+def locate(exc):
+    """Set exc.where (if unset) from its traceback: the Beak statement of the innermost frame of
+    a generated module. Gives exc."""
+    if getattr(exc, "where", None):
+        return exc
+    tb = exc.__traceback__
+    found = None
+    while tb is not None:
+        g = tb.tb_frame.f_globals
+        if "BEAK_FILE" in g and g.get("__file__", "").endswith(".py"):
+            found = (g["__file__"], tb.tb_lineno)
+        tb = tb.tb_next
+    if found is not None:
+        import bisect
+
+        m = _beakmap(found[0])
+        i = bisect.bisect_right(m, (found[1], "\uffff")) - 1
+        if i >= 0:
+            exc.where = m[i][1]
+    return exc
 
 
 def trap(code, msg, node=None):
@@ -2688,7 +2734,7 @@ def spawn(fn, *args):
                 return
             except BeakTrap as e:
                 t.done = True
-                s.failed = e
+                s.failed = locate(e)
                 s._hand_to_root()
             except BaseException as e:  # RecursionError and the like: an internal error
                 t.done = True
@@ -2813,7 +2859,7 @@ def run_main(fn, *args, fx=None):
 
     err = _on_big_stack(body)
     if isinstance(err, BeakTrap):
-        sys.stderr.write("trap " + str(err) + "\n")
+        sys.stderr.write("trap " + str(locate(err)) + "\n")
         sys.exit(1)
     if err is not None:
         raise err
@@ -2936,7 +2982,7 @@ def _run_once(fn, args, mode):
         fn(t, *args)
         s.wait_frame(s.tasks[0].frames[0])
     except BeakTrap as e:
-        tr = e
+        tr = locate(e)
     except _Abort:
         tr = BeakTrap("E901", "internal error: the root task was aborted")
     except Exception as e:  # RecursionError and anything else is an internal error
@@ -2957,9 +3003,14 @@ def _messages(t, tr):
     return out
 
 
-def example_outcome(fn, schedules=SCHEDULES):
+def example_outcome(fn, schedules=None):
     """Run one example as beak test does: schedule 0, and when it made a task or channel also
-    schedules 1..schedules-1, which must give the same results (else E606)."""
+    schedules 1..schedules-1, which must give the same results (else E606). The default is
+    $BEAK_SCHEDULES or 3."""
+    if schedules is None:
+        import os
+
+        schedules = int(os.environ.get("BEAK_SCHEDULES") or SCHEDULES)
     t, tr, used = _run_once(fn, (), 0)
     code = t.code or (tr.code if tr is not None else "pass")
     detail = _messages(t, tr)

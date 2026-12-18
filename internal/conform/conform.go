@@ -52,10 +52,15 @@ func Deferral(m *ir.Module) string { return "" }
 // SpecInputs draws the inputs of every spec in infos with the reference interpreter's
 // generators (cases per spec: 0 means 100), for emit.Config.Specs.
 func SpecInputs(infos []*types.Info, cases int) map[string]*emit.SpecInput {
+	return SpecInputsWith(infos, cases, 0, false)
+}
+
+// SpecInputsWith is SpecInputs with a fixed seed for every spec when hasSeed (beak test --seed).
+func SpecInputsWith(infos []*types.Info, cases int, seed uint64, hasSeed bool) map[string]*emit.SpecInput {
 	p := interp.NewProgram(infos)
 	out := map[string]*emit.SpecInput{}
 	for _, m := range p.Order {
-		for name, in := range p.SpecInputs(m, cases, 0, false) {
+		for name, in := range p.SpecInputs(m, cases, seed, hasSeed) {
 			out[emit.SpecKey(m.Name, name)] = &emit.SpecInput{Seed: in.Seed, Names: in.Names, Cases: in.Cases, Fail: in.Fail}
 		}
 	}
