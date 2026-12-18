@@ -1,0 +1,36 @@
+module fake_fs_env_http "fake_fs_env_http.beak"
+  intent "fs is in memory, env is empty, http has no network"
+  fn read(p:Str)->Result<Str,Str>!{fs.read} @4:1
+    intent "Read a file"
+    body
+      return (prim fs.read!{fs.read} p) @6:3
+  fn write_read(p:Str,t:Str)->Result<Str,Str>!{fs} @8:1
+    intent "Write then read"
+    body
+      let _t1:Result<Unit,Str> = (prim fs.write!{fs.write} p t)
+      if (is Err _t1) @10:3
+        return (case Result<Unit,Str>.Err (field error _t1)) @10:3
+      eval (field value _t1) @10:3
+      return (prim fs.read!{fs.read} p) @11:3
+  fn home()->Opt<Str>!{env} @13:1
+    intent "An environment variable"
+    body
+      return (prim env.get!{env} "HOME") @15:3
+  fn fetch()->Bool!{http} @17:1
+    intent "Whether a request failed"
+    body
+      return (is Err (prim http.get!{http} "http://example.invalid/")) @19:3
+  fn note(s:Str)->Int!{log} @21:1
+    intent "Log and go on"
+    body
+      eval (prim log.info!{log} s) @23:3
+      return 1 @24:3
+  example "defaults" @26:1
+    expect (is Err (call read!{fs.read} "a.txt")) @27:3
+    expect-eq (call write_read!{fs} "b.txt" "hi") (case Result<Str,Str>.Ok "hi") @28:3
+    expect-eq (call home!{env}) (case Opt<Str>.None) @29:3
+    expect (call fetch!{http}) @30:3
+    expect-eq (call note!{log} "x") 1 @31:3
+  example "mem_fs" @33:1
+    given-fake fs:Fake = (prim mem_fs (map:Map<Str,Str> "a.txt" "content")) @34:3
+    expect-eq (call read!{fs.read} "a.txt") (case Result<Str,Str>.Ok "content") @35:3

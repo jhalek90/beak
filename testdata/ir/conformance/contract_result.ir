@@ -1,0 +1,19 @@
+module contract_result "contract_result.beak"
+  intent "ens on a Result checks the Ok value and holds on Err"
+  fn checked(n:Int)->Result<Int,Str> @4:1
+    intent "Ok when positive"
+    ens-unwrap E614 "result>0" @6:3
+      check (gt:Int result 0)
+    body
+      return (cond (gt:Int n 0) (case Result<Int,Str>.Ok n) (case Result<Int,Str>.Err "not positive")) @7:3
+  fn broken(n:Int)->Opt<Int> @9:1
+    intent "Some value that breaks the ens"
+    ens-unwrap E614 "result>100" @11:3
+      check (gt:Int result 100)
+    body
+      return (case Opt<Int>.Some n) @12:3
+  example "err needs nothing" @14:1
+    expect-eq (call checked (neg:Int!E611 1)) (case Result<Int,Str>.Err "not positive") @15:3
+    expect-eq (call checked 3) (case Result<Int,Str>.Ok 3) @16:3
+  example "some is checked" @18:1
+    expect-eq (call broken 5) (case Opt<Int>.Some 5) @19:3

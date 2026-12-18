@@ -1,0 +1,9 @@
+module task_deadlock_send "task_deadlock_send.beak"
+  intent "A send nobody receives is a deadlock"
+  fn stuck()->Unit!{task} @4:1
+    intent "Unbuffered send without a receiver"
+    body
+      let ch:Chan<Int> = (prim chan!{task} 0) @6:3
+      eval (prim send!{task} ch 1) @7:3
+  example "deadlock" @9:1
+    expect-eq (call stuck!{task}) () @10:3

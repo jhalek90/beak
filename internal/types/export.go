@@ -23,3 +23,28 @@ func Subst(t *Type, m map[string]*Type) *Type { return subst(t, m) }
 
 // IsLen reports whether p constrains a length.
 func (p *Pred) IsLen() bool { return p.isLen() }
+
+// Decl gives the record or enum the module declares with this name, or nil (the IR reads the
+// resolved field and case types through it).
+func (i *Info) Decl(name string) *TypeDecl {
+	if i == nil || i.mod == nil {
+		return nil
+	}
+	return i.mod.types[name]
+}
+
+// Func gives the signature of the module's function with this name, or nil.
+func (i *Info) Func(name string) *FnSig {
+	if i == nil || i.mod == nil || len(i.mod.fns[name]) == 0 {
+		return nil
+	}
+	return i.mod.fns[name][0]
+}
+
+// ModuleName gives the name of the checked module.
+func (i *Info) ModuleName() string {
+	if i == nil || i.mod == nil {
+		return ""
+	}
+	return i.mod.name
+}

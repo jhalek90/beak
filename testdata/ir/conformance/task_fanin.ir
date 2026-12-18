@@ -1,0 +1,25 @@
+module task_fanin "task_fanin.beak"
+  intent "Workers on a pool; results sorted, so every schedule agrees"
+  fn square(jobs:Chan<Int>,out:Chan<Int>)->Unit!{task} @4:1
+    intent "Square jobs until the channel closes"
+    body
+      for-chan j:Int in jobs @6:3
+        eval (prim send!{task} out (mul:Int!E611 j j)) @7:5
+  fn squares(xs:List<Int>,n:Int{1..8})->List<Int>!{task} @9:1
+    intent "Fan out and back in"
+    body
+      let jobs:Chan<Int> = (prim chan!{task} (prim len.list xs)) @11:3
+      let out:Chan<Int> = (prim chan!{task} (prim len.list xs)) @12:3
+      for-list x:Int in xs @13:3
+        eval (prim send!{task} jobs x) @14:5
+      eval (prim close!{task} jobs) @15:3
+      let pool:List<Task<Unit>> = (prim map.list (prim range 0 n) (lambda (_1:Int)->Task<Unit> [jobs,out] {return (spawn (fn square) jobs out) @16:31;})) @16:3
+      for-list t:Task<Unit> in pool @17:3
+        eval (prim wait!{task} t) @18:5
+      eval (prim close!{task} out) @19:3
+      var got:List<Int> = (list:List<Int>) @20:3
+      for-chan v:Int in out @21:3
+        set got = (add:List<Int> got (list:List<Int> v)) @22:5
+      return (prim sort got) @23:3
+  example "three workers" @25:1
+    expect-eq (call squares!{task} (list:List<Int> 3 1 2 4) 3) (list:List<Int> 1 4 9 16) @26:3

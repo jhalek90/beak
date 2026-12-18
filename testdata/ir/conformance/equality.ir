@@ -1,0 +1,16 @@
+module equality "equality.beak"
+  intent "== is structural on lists, maps, records and cases"
+  record Point @4:1
+    field x:Int
+    field y:Int
+  enum Shape @8:1
+    case 0 Dot(at:equality.Point) @9:3
+    case 1 Line(from:equality.Point,to:equality.Point) @10:3
+  example "structural" @12:1
+    expect-eq (list:List<Int> 1 2) (list:List<Int> 1 2) @13:3
+    expect (ne:List<Int> (list:List<Int> 1 2) (list:List<Int> 2 1)) @14:3
+    expect-eq (record equality.Point x=1 y=2) (record equality.Point x=1 y=2) @15:3
+    expect (ne:equality.Shape (case equality.Shape.Line (record equality.Point x=0 y=0) (record equality.Point x=1 y=1)) (case equality.Shape.Line (record equality.Point x=0 y=0) (record equality.Point x=1 y=2))) @16:3
+    expect-eq (case equality.Shape.Dot (record equality.Point x=1 y=1)) (case equality.Shape.Dot (record equality.Point x=1 y=1)) @17:3
+    expect-eq (case Opt<List<Int>>.Some (list:List<Int> 1)) (case Opt<List<Int>>.Some (list:List<Int> 1)) @18:3
+    expect-eq (map:Map<Str,List<Int>> "a" (list:List<Int> 1)) (map:Map<Str,List<Int>> "a" (list:List<Int> 1)) @19:3

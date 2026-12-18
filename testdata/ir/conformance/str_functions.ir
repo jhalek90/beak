@@ -1,0 +1,14 @@
+module str_functions "str_functions.beak"
+  intent "String functions of the prelude"
+  example "functions" @4:1
+    expect-eq (prim split "a,b,,c" ",") (list:List<Str> "a" "b" "" "c") @5:3
+    expect-eq (prim split "abc" "") (list:List<Str> "a" "b" "c") @6:3
+    expect-eq (prim join (list:List<Str> "a" "b") "-") "a-b" @7:3
+    expect-eq (prim trim "  x y \n") "x y" @8:3
+    expect-eq (prim trim "\u00a0x") "\u00a0x" @9:3
+    expect-eq (prim lower "ÀBc") "Àbc" @10:3
+    expect-eq (prim upper "straße") "STRAßE" @11:3
+    expect (prim starts_with "hello" "he") @12:3
+    expect (prim ends_with "hello" "lo") @13:3
+    expect-eq (prim replace "a.b.c" "." "/") "a/b/c" @14:3
+    expect-eq (prim replace "abc" "" "x") "abc" @15:3

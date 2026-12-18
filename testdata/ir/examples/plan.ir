@@ -1,0 +1,39 @@
+module plan "plan.beak"
+  intent "Diff desired bin quantities against current ones and emit a plan"
+  needs none
+  enum Action @7:1
+    case 0 Create(key:Str,qty:Int{>=0}) @8:3
+    case 1 Update(key:Str,from:Int{>=0},to:Int{>=0}) @9:3
+    case 2 Delete(key:Str) @10:3
+  fn plan(desired:Map<Str,Int{>=0}>,current:Map<Str,Int{>=0}>)->List<plan.Action> @12:1
+    intent "Create, update or delete so current becomes desired, sorted by key"
+    ens E614 "len(result)<=len(desired)+len(current)" @14:3
+      check (le:Int{>=0} (prim len.list result) (add:Int{>=0}!E611 (prim len.map desired) (prim len.map current)))
+    body
+      let changes:List<plan.Action> = (prim values (prim map.map (prim filter.map desired (lambda (k:Str,q:Int)->Bool [current] {return (ne:Opt<Int> (prim get current k) (case Opt<Int>.Some q)) @17:21;})) (lambda (k_2:Str,q_2:Int)->plan.Action [current] {decl _t1:plan.Action; match (prim get current k_2) @18:18; arm Some(old) @18:38; set _t1 = (case plan.Action.Update k_2 (check E615 Int{>=0} old) (check E615 Int{>=0} q_2)) @18:38; arm None @18:65; set _t1 = (case plan.Action.Create k_2 (check E615 Int{>=0} q_2)) @18:65; return _t1 @18:18;}))) @16:3
+      let removals:List<plan.Action> = (prim map.list (prim filter.list (prim keys current) (lambda (k_3:Str)->Bool [desired] {return (not:Bool (in:Map<Str,Int{>=0}> k_3 desired)) @22:17;})) (lambda (k_4:Str)->plan.Action {return (case plan.Action.Delete k_4) @23:14;})) @20:3
+      return (prim sort_by (add:List<plan.Action> changes removals) (lambda (it:plan.Action)->Str {return (field key it);})) @24:3
+  fn apply(current:Map<Str,Int{>=0}>,actions:List<plan.Action>)->Map<Str,Int{>=0}> @26:1
+    intent "Replay a plan on a map of quantities"
+    body
+      return (prim fold actions current (lambda (m:Map<Str,Int{>=0}>,a:plan.Action)->Map<Str,Int{>=0}> {decl _t1:Map<Str,Int{>=0}>; match a @28:32; arm Create(k,q) @28:39; set _t1 = (check E615 Map<Str,Int{>=0}> (prim put m k q)) @28:39; arm Update(k_2,_,q_2) @28:63; set _t1 = (check E615 Map<Str,Int{>=0}> (prim put m k_2 q_2)) @28:63; arm Delete(k_3) @28:89; set _t1 = (check E615 Map<Str,Int{>=0}> (prim remove m k_3)) @28:89; return _t1 @28:32;})) @28:3
+  fn counts(actions:List<plan.Action>)->Str @30:1
+    intent "One-line summary of a plan"
+    body
+      let c:Int{>=0} = (prim len.list (prim filter.list actions (lambda (a:plan.Action)->Bool {return (is Create a) @32:28;}))) @32:3
+      let u:Int{>=0} = (prim len.list (prim filter.list actions (lambda (a_2:plan.Action)->Bool {return (is Update a_2) @33:28;}))) @33:3
+      let d:Int{>=0} = (prim len.list (prim filter.list actions (lambda (a_3:plan.Action)->Bool {return (is Delete a_3) @34:28;}))) @34:3
+      return (format "create=" c " update=" u " delete=" d) @35:3
+  example "create, update and delete" @37:1
+    given desired:Map<Str,Int> = (map:Map<Str,Int> "A1" 5 "B2" 3 "C3" 0) @38:3
+    given current:Map<Str,Int> = (map:Map<Str,Int> "B2" 3 "C3" 2 "D4" 1) @39:3
+    expect-eq (call plan (check E615 Map<Str,Int{>=0}> desired) (check E615 Map<Str,Int{>=0}> current)) (list:List<plan.Action> (case plan.Action.Create "A1" 5) (case plan.Action.Update "C3" 2 0) (case plan.Action.Delete "D4")) @40:3
+    expect-eq (call counts (call plan (check E615 Map<Str,Int{>=0}> desired) (check E615 Map<Str,Int{>=0}> current))) "create=1 update=1 delete=1" @41:3
+  example "nothing to do" @43:1
+    given same:Map<Str,Int> = (map:Map<Str,Int> "A1" 1) @44:3
+    expect-eq (call plan (check E615 Map<Str,Int{>=0}> same) (check E615 Map<Str,Int{>=0}> same)) (list:List<plan.Action>) @45:3
+    expect-eq (call counts (list:List<plan.Action>)) "create=0 update=0 delete=0" @46:3
+  spec "applying the plan reaches the desired state" forall(desired:Map<Str,Int{>=0}>,current:Map<Str,Int{>=0}>) @48:1
+    expect-eq (call apply current (call plan desired current)) desired @50:3
+  spec "a plan never repeats a key" forall(desired:Map<Str,Int{>=0}>,current:Map<Str,Int{>=0}>) @52:1
+    expect-eq (prim len.list (prim distinct (prim map.list (call plan desired current) (lambda (it:plan.Action)->Str {return (field key it);})))) (prim len.list (call plan desired current)) @54:3

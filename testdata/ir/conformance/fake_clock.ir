@@ -1,0 +1,11 @@
+module fake_clock "fake_clock.beak"
+  intent "clock.now is 0 by default; fixed_clock replaces it"
+  fn stamp()->Int!{clock} @4:1
+    intent "The current time"
+    body
+      return (prim clock.now!{clock}) @6:3
+  example "default" @8:1
+    expect-eq (call stamp!{clock}) 0 @9:3
+  example "fixed" @11:1
+    given-fake clock:Fake = (prim fixed_clock 100) @12:3
+    expect-eq (call stamp!{clock}) 100 @13:3

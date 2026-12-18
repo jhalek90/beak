@@ -1,0 +1,34 @@
+module task_select "task_select.beak"
+  intent "select takes the first ready arm in source order, else when none is ready"
+  fn pick(a:Chan<Int>,b:Chan<Int>)->Str!{task} @4:1
+    intent "Which arm runs"
+    body
+      select @6:3
+        recv x:Int a @7:5
+          eval (format "a " x) @7:5
+        recv y:Int b @8:5
+          eval (format "b " y) @8:5
+        else @9:5
+      return @6:3
+  fn scene(fill_a:Bool,fill_b:Bool)->Str!{task} @11:1
+    intent "Prepare channels and select"
+    body
+      let a:Chan<Int> = (prim chan!{task} 1) @13:3
+      let b:Chan<Int> = (prim chan!{task} 1) @14:3
+      if fill_a @15:3
+        eval (prim send!{task} a 1) @16:5
+      if fill_b @17:3
+        eval (prim send!{task} b 2) @18:5
+      return (call pick!{task} a b) @19:3
+  fn closed_arm()->Str!{task} @21:1
+    intent "A closed channel is ready and gives None"
+    body
+      let a:Chan<Int> = (prim chan!{task} 1) @23:3
+      let b:Chan<Int> = (prim chan!{task} 1) @24:3
+      eval (prim close!{task} b) @25:3
+      return (call pick!{task} a b) @26:3
+  example "priority" @28:1
+    expect-eq (call scene!{task} true true) "a Some(1)" @29:3
+    expect-eq (call scene!{task} false true) "b Some(2)" @30:3
+    expect-eq (call scene!{task} false false) "none" @31:3
+    expect-eq (call closed_arm!{task}) "b None" @32:3

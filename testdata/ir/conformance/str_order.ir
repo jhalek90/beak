@@ -1,0 +1,9 @@
+module str_order "str_order.beak"
+  intent "Strings compare and sort by code point (ordinal)"
+  example "ordinal order" @4:1
+    expect (lt:Str "a" "b") @5:3
+    expect (lt:Str "Z" "a") @6:3
+    expect (gt:Str "é" "z") @7:3
+    expect (lt:Str "ab" "b") @8:3
+    expect (lt:Str "" "a") @9:3
+    expect-eq (prim sort (list:List<Str> "b" "a" "é" "Z" "aa")) (list:List<Str> "Z" "a" "aa" "b" "é") @10:3

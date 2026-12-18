@@ -1,0 +1,20 @@
+module task_schedule_dependent "task_schedule_dependent.beak"
+  intent "Collecting results in arrival order depends on the schedule (E606)"
+  fn tag(out:Chan<Str>,s:Str)->Unit!{task} @4:1
+    intent "Send one tag"
+    body
+      eval (prim send!{task} out s) @6:3
+  fn arrival()->List<Str>!{task} @8:1
+    intent "Three tasks race to one channel; no sort"
+    body
+      let out:Chan<Str> = (prim chan!{task} 3) @10:3
+      eval (spawn (fn tag) out "a") @11:3
+      eval (spawn (fn tag) out "b") @12:3
+      eval (spawn (fn tag) out "c") @13:3
+      var got:List<Str> = (list:List<Str>) @14:3
+      for-list _:Int in (prim range 0 3) @15:3
+        set got = (add:List<Str> got (list:List<Str> (prim unwrap_or.opt (prim recv!{task} out) "?"))) @16:5
+      return got @17:3
+  example "arrival order" @19:1
+    expect-eq (prim len.list (call arrival!{task})) 3 @20:3
+    expect-eq (call arrival!{task}) (list:List<Str> "a" "b" "c") @21:3

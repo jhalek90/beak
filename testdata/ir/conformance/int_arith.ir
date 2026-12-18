@@ -1,0 +1,16 @@
+module int_arith "int_arith.beak"
+  intent "Int arithmetic: precedence, truncating division, remainder sign"
+  fn calc(a:Int,b:Int)->Int @4:1
+    intent "Mix of operators"
+    body
+      return (sub:Int!E611 (add:Int!E611 a (mul:Int!E611 b 2)) (div:Int!E611!E612 a b)) @6:3
+  example "precedence and division" @8:1
+    expect-eq (call calc 7 2) 8 @9:3
+    expect-eq (div:Int!E611!E612 7 2) 3 @10:3
+    expect-eq (div:Int!E611!E612 (neg:Int!E611 7) 2) (neg:Int!E611 3) @11:3
+    expect-eq (div:Int!E611!E612 7 (neg:Int!E611 2)) (neg:Int!E611 3) @12:3
+    expect-eq (rem:Int!E612 7 3) 1 @13:3
+    expect-eq (rem:Int!E612 (neg:Int!E611 7) 3) (neg:Int!E611 1) @14:3
+    expect-eq (rem:Int!E612 7 (neg:Int!E611 3)) 1 @15:3
+    expect-eq (neg:Int!E611 (sub:Int!E611 3 5)) 2 @16:3
+    expect-eq (add:Int!E611 31 1000) 1031 @17:3

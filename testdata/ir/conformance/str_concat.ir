@@ -1,0 +1,22 @@
+module str_concat "str_concat.beak"
+  intent "+ joins two Str values; no implicit conversions"
+  fn _greet(name:Str)->Str @4:1
+    intent "Join text"
+    body
+      return (add:Str "hello, " name) @6:3
+  example "concatenation" @8:1
+    expect-eq (add:Str "ab" "cd") "abcd" @9:3
+    expect-eq (add:Str (add:Str "a" "b") "c") "abc" @10:3
+    expect-eq (call _greet "bob") "hello, bob" @11:3
+    expect-eq (prim len.str (add:Str "ab" "cd")) 4 @12:3
+  example "empty operands" @14:1
+    expect-eq (add:Str "" "") "" @15:3
+    expect-eq (add:Str "" "x") "x" @16:3
+    expect-eq (add:Str "x" "") "x" @17:3
+  example "unicode code points" @19:1
+    expect-eq (prim len.str (add:Str "é" "ü")) 2 @20:3
+    expect-eq (add:Str "日本" "語") "日本語" @21:3
+    expect-eq (prim len.str (add:Str "日本" "語")) 3 @22:3
+    expect-eq (add:Str "a" "é") "aé" @23:3
+  example "list plus is still concatenation" @25:1
+    expect-eq (add:List<Int> (list:List<Int> 1) (list:List<Int> 2 3)) (list:List<Int> 1 2 3) @26:3

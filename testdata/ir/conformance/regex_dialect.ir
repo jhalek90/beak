@@ -1,0 +1,25 @@
+module regex_dialect "regex_dialect.beak"
+  intent "matches and re refinements use the portable regex dialect, full match"
+  example "full match" @4:1
+    expect (prim matches "abc" "[a-z]+") @5:3
+    expect (not:Bool (prim matches "abc1" "[a-z]+")) @6:3
+    expect (prim matches "ab-12" "(ab|cd)-\\d{2,3}") @7:3
+    expect (not:Bool (prim matches "ab-1" "(ab|cd)-\\d{2,3}")) @8:3
+    expect (prim matches "x.y" "x\\.y") @9:3
+    expect (not:Bool (prim matches "xzy" "x\\.y")) @10:3
+    expect (prim matches "" "a*") @11:3
+  example "ascii classes" @13:1
+    expect (prim matches "7" "\\d") @14:3
+    expect (not:Bool (prim matches "٣" "\\d")) @15:3
+    expect (prim matches "_a9" "\\w+") @16:3
+    expect (not:Bool (prim matches "é" "\\w")) @17:3
+    expect (prim matches "é" ".") @18:3
+  example "outside the dialect never matches" @20:1
+    given flags:Str = "(?i)a" @21:3
+    given uni:Str = "\\pL" @22:3
+    given posix:Str = "[[:alpha:]]" @23:3
+    given open:Str = "(" @24:3
+    expect (not:Bool (prim matches "A" flags)) @25:3
+    expect (not:Bool (prim matches "a" uni)) @26:3
+    expect (not:Bool (prim matches "a" posix)) @27:3
+    expect (not:Bool (prim matches "a" open)) @28:3

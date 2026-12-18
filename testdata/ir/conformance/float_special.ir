@@ -1,0 +1,13 @@
+module float_special "float_special.beak"
+  intent "Float division by zero gives infinities and NaN, no trap"
+  fn d(a:Float,b:Float)->Float @4:1
+    intent "Divide"
+    body
+      return (div:Float a b) @6:3
+  example "infinities and NaN" @8:1
+    expect-eq (prim str (call d 1.0f 0.0f)) "Inf" @9:3
+    expect-eq (prim str (call d -1.0f 0.0f)) "-Inf" @10:3
+    expect-eq (prim str (call d 0.0f 0.0f)) "NaN" @11:3
+    expect (ne:Float (call d 0.0f 0.0f) (call d 0.0f 0.0f)) @12:3
+    expect (gt:Float (call d 1.0f 0.0f) 1e+308f) @13:3
+    expect-eq (prim str (list:List<Float> (call d 1.0f 0.0f) 1.5f)) "[Inf,1.5]" @14:3

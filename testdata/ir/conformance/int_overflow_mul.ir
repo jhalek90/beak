@@ -1,0 +1,10 @@
+module int_overflow_mul "int_overflow_mul.beak"
+  intent "Int multiplication traps on overflow"
+  fn mul(a:Int,b:Int)->Int @4:1
+    intent "Multiply"
+    body
+      return (mul:Int!E611 a b) @6:3
+  example "large product is fine" @8:1
+    expect-eq (call mul 3037000499 3037000499) 9223372030926249001 @9:3
+  example "one more traps" @11:1
+    expect-eq (call mul 3037000500 3037000500) 0 @12:3

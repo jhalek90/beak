@@ -1,0 +1,12 @@
+module str_at_slice "str_at_slice.beak"
+  intent "at and slice use code-point positions; slice clamps"
+  example "positions" @4:1
+    expect-eq (prim at.str "héllo" 1) (case Opt<Str>.Some "é") @5:3
+    expect-eq (prim at.str "abc" 3) (case Opt<Str>.None) @6:3
+    expect-eq (prim at.str "abc" (neg:Int!E611 1)) (case Opt<Str>.None) @7:3
+    expect-eq (prim slice.str "héllo" 1 3) "él" @8:3
+    expect-eq (prim slice.str "abc" 2 10) "c" @9:3
+    expect-eq (prim slice.str "abc" (neg:Int!E611 5) 1) "a" @10:3
+    expect-eq (prim slice.str "abc" 2 1) "" @11:3
+    expect-eq (prim find.str "héllo" "l") (case Opt<Int>.Some 2) @12:3
+    expect-eq (prim find.str "abc" "z") (case Opt<Int>.None) @13:3

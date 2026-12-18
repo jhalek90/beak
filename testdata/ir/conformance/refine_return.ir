@@ -1,0 +1,10 @@
+module refine_return "refine_return.beak"
+  intent "A returned value is checked against the refined return type"
+  fn pct(n:Int)->Int{0..100} @4:1
+    intent "Clamp nothing; the check catches it"
+    body
+      return (check E615 Int{0..100} (mul:Int!E611 n 10)) @6:3
+  example "in range" @8:1
+    expect-eq (call pct 10) 100 @9:3
+  example "out of range traps" @11:1
+    expect-eq (call pct 11) 0 @12:3

@@ -1,0 +1,4 @@
+module spec_shrink_int "spec_shrink_int.beak"
+  intent "A failing spec shrinks an Int toward zero"
+  spec "small numbers" forall(n:Int) @4:1
+    expect (lt:Int n 10) @6:3

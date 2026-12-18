@@ -1,0 +1,18 @@
+module json_roundtrip "json_roundtrip.beak"
+  intent "decode(encode(x)) gives x back"
+  enum Kind @4:1
+    case 0 Plain @5:3
+    case 1 Tagged(tag:Str,level:Int) @6:3
+  record Item @8:1
+    field kind:json_roundtrip.Kind
+    field amounts:Map<Str,Dec>
+    field big:Big
+    field flags:List<Bool>
+  fn back(x:json_roundtrip.Item)->Result<json_roundtrip.Item,Str> @14:1
+    intent "Encode then decode"
+    body
+      return (prim json.decode <json_roundtrip.Item> (prim json.encode x)) @16:3
+  example "roundtrip" @18:1
+    given x:json_roundtrip.Item = (record json_roundtrip.Item kind=(case json_roundtrip.Kind.Tagged "t" 2) amounts=(map:Map<Str,Dec> "a" 1.50d "b" -2d) big=(mul:Big 123456789n 1000n) flags=(list:List<Bool> true false)) @19:3
+    expect-eq (call back x) (case Result<json_roundtrip.Item,Str>.Ok x) @20:3
+    expect-eq (prim str (prim unwrap_or.result (call back x) x)) (prim str x) @21:3

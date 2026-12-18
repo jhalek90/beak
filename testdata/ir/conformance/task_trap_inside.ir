@@ -1,0 +1,13 @@
+module task_trap_inside "task_trap_inside.beak"
+  intent "A trap in a task stops the run with its code"
+  fn divide(n:Int)->Int @4:1
+    intent "Divide by n"
+    body
+      return (div:Int!E611!E612 100 n) @6:3
+  fn run()->Int!{task} @8:1
+    intent "The task divides by zero"
+    body
+      let t:Task<Int> = (spawn (fn divide) 0) @10:3
+      return (prim wait!{task} t) @11:3
+  example "trap in a task" @13:1
+    expect-eq (call run!{task}) 0 @14:3

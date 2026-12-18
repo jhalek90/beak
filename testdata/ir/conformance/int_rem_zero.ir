@@ -1,0 +1,8 @@
+module int_rem_zero "int_rem_zero.beak"
+  intent "Int remainder by zero traps"
+  fn r(a:Int,b:Int)->Int @4:1
+    intent "Remainder"
+    body
+      return (rem:Int!E612 a b) @6:3
+  example "remainder by zero" @8:1
+    expect-eq (call r 1 0) 0 @9:3

@@ -1,0 +1,60 @@
+module fanout "fanout.beak"
+  intent "Score sensor batches on a fixed pool of worker tasks and merge the results"
+  needs task
+  record Batch @5:1
+    field sensor:Str{len>=1}
+    field values:List<Int>
+  record Score @9:1
+    field sensor:Str
+    field total:Int
+    field peak:Int
+  fn score(b:fanout.Batch)->fanout.Score @14:1
+    intent "Sum and maximum of one batch; an empty batch scores zero"
+    body
+      return (record fanout.Score sensor=(field sensor b) total=(prim sum.int!E611 (field values b)) peak=(prim unwrap_or.opt (prim max.list (field values b)) 0)) @16:3
+  fn worker(jobs:Chan<fanout.Batch>,out:Chan<fanout.Score>)->Unit!{task} @18:1
+    intent "Score batches until the job channel is closed"
+    body
+      for-chan b:fanout.Batch in jobs @20:3
+        eval (prim send!{task} out (call score b)) @21:5
+  fn score_all(batches:List<fanout.Batch>,workers:Int{1..64})->List<fanout.Score>!{task} @23:1
+    intent "Fan batches out to the pool, fan scores back in, sorted by sensor"
+    ens E614 "len(result)==len(batches)" @25:3
+      check (eq:Int{>=0} (prim len.list result) (prim len.list batches))
+    body
+      let jobs:Chan<fanout.Batch> = (prim chan!{task} (prim len.list batches)) @27:3
+      let out:Chan<fanout.Score> = (prim chan!{task} (prim len.list batches)) @28:3
+      for-list b:fanout.Batch in batches @29:3
+        eval (prim send!{task} jobs b) @30:5
+      eval (prim close!{task} jobs) @31:3
+      let pool:List<Task<Unit>> = (prim map.list (prim range 0 workers) (lambda (_1:Int)->Task<Unit> [jobs,out] {return (spawn (fn worker) jobs out) @32:37;})) @32:3
+      for-list t:Task<Unit> in pool @33:3
+        eval (prim wait!{task} t) @34:5
+      eval (prim close!{task} out) @35:3
+      var scores:List<fanout.Score> = (list:List<fanout.Score>) @36:3
+      for-chan s:fanout.Score in out @37:3
+        set scores = (add:List<fanout.Score> scores (list:List<fanout.Score> s)) @38:5
+      return (prim sort_by scores (lambda (it:fanout.Score)->Str {return (field sensor it);})) @39:3
+  fn first_or_stop(data:Chan<fanout.Score>,stop:Chan<Unit>)->Opt<fanout.Score>!{task} @41:1
+    intent "Take the next score, unless a stop signal is already waiting"
+    body
+      select @43:3
+        recv _:Unit stop @44:5
+          eval (case Opt<fanout.Score>.None) @44:5
+        recv s:fanout.Score data @45:5
+      return @43:3
+  fn stop_with_data_waiting()->Opt<fanout.Score>!{task} @47:1
+    intent "Both channels are ready; select takes the first ready arm in source order"
+    body
+      let data:Chan<fanout.Score> = (prim chan!{task} 1) @49:3
+      let stop:Chan<Unit> = (prim chan!{task} 1) @50:3
+      eval (prim send!{task} data (record fanout.Score sensor="s1" total=1 peak=1)) @51:3
+      eval (prim send!{task} stop ()) @52:3
+      return (call first_or_stop!{task} data stop) @53:3
+  example "three batches on two workers" @55:1
+    given batches:List<fanout.Batch> = (list:List<fanout.Batch> (record fanout.Batch sensor="s2" values=(list:List<Int> 4 1)) (record fanout.Batch sensor="s1" values=(list:List<Int> 2 2 2)) (record fanout.Batch sensor="s3" values=(list:List<Int>))) @56:3
+    expect-eq (call score_all!{task} batches 2) (list:List<fanout.Score> (record fanout.Score sensor="s1" total=6 peak=2) (record fanout.Score sensor="s2" total=5 peak=4) (record fanout.Score sensor="s3" total=0 peak=0)) @60:3
+  example "stop wins over data" @65:1
+    expect-eq (call stop_with_data_waiting!{task}) (case Opt<fanout.Score>.None) @66:3
+  spec "one score per batch whatever the pool size" forall(batches:List<fanout.Batch>,workers:Int{1..8}) @68:1
+    expect-eq (prim len.list (call score_all!{task} batches workers)) (prim len.list batches) @70:3

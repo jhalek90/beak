@@ -1,0 +1,33 @@
+module opt_result "opt_result.beak"
+  intent "Opt and Result, unwrap_or, ok_or and ? propagation"
+  fn half(n:Int)->Result<Int,Str> @4:1
+    intent "Half of an even number"
+    body
+      return (cond (eq:Int (rem:Int!E612 n 2) 0) (case Result<Int,Str>.Ok (div:Int!E611!E612 n 2)) (case Result<Int,Str>.Err (format "odd " n))) @6:3
+  fn quarter(n:Int)->Result<Int,Str> @8:1
+    intent "Half twice; the first error returns"
+    body
+      let _t1:Result<Int,Str> = (call half n)
+      if (is Err _t1) @10:9
+        return (case Result<Int,Str>.Err (field error _t1)) @10:9
+      let h:Int = (field value _t1) @10:3
+      return (call half h) @11:3
+  fn first_even(xs:List<Int>)->Opt<Int> @13:1
+    intent "The first even element, doubled"
+    body
+      let _t1:Opt<Int> = (prim find.list xs (lambda (x:Int)->Bool {return (eq:Int (rem:Int!E612 x 2) 0) @15:20;}))
+      if (is None _t1) @15:9
+        return (case Opt<Int>.None) @15:9
+      let x_2:Int = (field value _t1) @15:3
+      return (case Opt<Int>.Some (mul:Int!E611 x_2 2)) @16:3
+  example "propagation" @18:1
+    expect-eq (call quarter 8) (case Result<Int,Str>.Ok 2) @19:3
+    expect-eq (call quarter 6) (case Result<Int,Str>.Err "odd 3") @20:3
+    expect-eq (call quarter 5) (case Result<Int,Str>.Err "odd 5") @21:3
+    expect-eq (call first_even (list:List<Int> 1 4 6)) (case Opt<Int>.Some 8) @22:3
+    expect-eq (call first_even (list:List<Int> 1 3)) (case Opt<Int>.None) @23:3
+    expect-eq (prim unwrap_or.result (call half 3) 0) 0 @24:3
+    expect-eq (prim unwrap_or.opt (case Opt<Int>.Some 1) 0) 1 @25:3
+    expect-eq (prim ok_or (case Opt<?>.None) "none") (case Result<?,Str>.Err "none") @26:3
+    expect-eq (prim ok_or (case Opt<Int>.Some 1) "none") (case Result<Int,Str>.Ok 1) @27:3
+    expect-eq (prim str (case Result<List<Int>,?>.Ok (list:List<Int> 1))) "Ok([1])" @28:3

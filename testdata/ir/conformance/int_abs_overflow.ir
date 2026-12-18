@@ -1,0 +1,11 @@
+module int_abs_overflow "int_abs_overflow.beak"
+  intent "abs of the smallest Int traps"
+  fn a(x:Int)->Int @4:1
+    intent "Absolute value"
+    body
+      return (prim abs.int!E611 x) @6:3
+  example "abs works" @8:1
+    expect-eq (call a (neg:Int!E611 5)) 5 @9:3
+    expect-eq (call a 5) 5 @10:3
+  example "abs of min traps" @12:1
+    expect-eq (call a (sub:Int!E611 (neg:Int!E611 9223372036854775807) 1)) 0 @13:3

@@ -1,0 +1,8 @@
+module conv_float_range "conv_float_range.beak"
+  intent "int of a Float out of range traps"
+  fn toi(x:Float)->Int @4:1
+    intent "Convert"
+    body
+      return (prim int.float!E617 x) @6:3
+  example "too large" @8:1
+    expect-eq (call toi 1e+30f) 0 @9:3

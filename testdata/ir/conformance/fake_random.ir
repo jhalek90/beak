@@ -1,0 +1,11 @@
+module fake_random "fake_random.beak"
+  intent "random.int draws from SplitMix64: seed 0 by default; seeded replaces it"
+  fn roll(n:Int)->List<Int>!{random} @4:1
+    intent "n draws in [0,100)"
+    body
+      return (prim map.list (prim range 0 n) (lambda (_1:Int)->Int {return (prim random.int!{random} 0 100) @6:22;})) @6:3
+  example "default seed" @8:1
+    expect-eq (call roll!{random} 5) (list:List<Int> 35 0 79 44 47) @9:3
+  example "seeded" @11:1
+    given-fake random:Fake = (prim seeded 42) @12:3
+    expect-eq (call roll!{random} 5) (list:List<Int> 13 91 58 64 50) @13:3

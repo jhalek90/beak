@@ -1,0 +1,8 @@
+module conv_nan "conv_nan.beak"
+  intent "int of NaN traps"
+  fn toi(x:Float)->Int @4:1
+    intent "Convert"
+    body
+      return (prim int.float!E617 x) @6:3
+  example "nan" @8:1
+    expect-eq (call toi (div:Float 0.0f 0.0f)) 0 @9:3

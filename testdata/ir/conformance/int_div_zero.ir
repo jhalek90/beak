@@ -1,0 +1,8 @@
+module int_div_zero "int_div_zero.beak"
+  intent "Int division by zero traps"
+  fn d(a:Int,b:Int)->Int @4:1
+    intent "Divide"
+    body
+      return (div:Int!E611!E612 a b) @6:3
+  example "divide by zero" @8:1
+    expect-eq (call d 1 0) 0 @9:3

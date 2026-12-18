@@ -1,0 +1,21 @@
+module records "records.beak"
+  intent "Records: construction, field access, shorthand and text form"
+  record Point @4:1
+    field x:Int
+    field y:Int
+  record Named @8:1
+    field name:Str
+    field at:records.Point
+    field tags:List<Str>
+  fn moved(p:records.Point,dx:Int)->records.Point @13:1
+    intent "A new point; records are immutable"
+    body
+      return (record records.Point x=(add:Int!E611 (field x p) dx) y=(field y p)) @15:3
+  example "records" @17:1
+    given p:records.Point = (record records.Point x=1 y=2) @18:3
+    given x:Int = 5 @19:3
+    expect-eq (call moved p 3) (record records.Point x=4 y=2) @20:3
+    expect-eq (field x p) 1 @21:3
+    expect-eq (field x (record records.Point x=x y=0)) 5 @22:3
+    expect-eq (prim str (record records.Named name="a" at=p tags=(list:List<Str> "t"))) "Named{name:\"a\",at:Point{x:1,y:2},tags:[\"t\"]}" @23:3
+    expect-eq (prim map.list (list:List<records.Point> p) (lambda (it:records.Point)->Int {return (field x it);})) (list:List<Int> 1) @24:3

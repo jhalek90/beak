@@ -33,3 +33,7 @@ desktop.ini
 
 # Go test and fuzz caches (testdata/fuzz/ corpus entries are committed on purpose)
 *.prof
+
+# Python bytecode (generated code runs with PYTHONDONTWRITEBYTECODE; never commit caches)
+__pycache__/
+*.pyc

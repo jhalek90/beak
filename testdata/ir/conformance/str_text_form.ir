@@ -1,0 +1,11 @@
+module str_text_form "str_text_form.beak"
+  intent "The text form escapes strings inside collections"
+  example "escapes" @4:1
+    given q:Str = "say \"hi\"" @5:3
+    given nl:Str = "a\nb" @6:3
+    given br:Str = "{x}" @7:3
+    expect-eq (prim str (list:List<Str> q)) "[\"say \\\"hi\\\"\"]" @8:3
+    expect-eq (prim str (list:List<Str> nl)) "[\"a\\nb\"]" @9:3
+    expect-eq (prim str (list:List<Str> br)) "[\"{{x}}\"]" @10:3
+    expect-eq (prim str q) "say \"hi\"" @11:3
+    expect-eq (prim str (case Opt<Str>.Some "a")) "Some(\"a\")" @12:3

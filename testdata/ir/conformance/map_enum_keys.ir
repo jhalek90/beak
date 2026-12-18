@@ -1,0 +1,16 @@
+module map_enum_keys "map_enum_keys.beak"
+  intent "Payload-free enum keys order by declaration; group_by keeps element order"
+  enum Level @4:1
+    case 0 Low @4:12
+    case 1 Mid @4:16
+    case 2 High @4:20
+  record Reading @6:1
+    field level:map_enum_keys.Level
+    field value:Int
+  example "enum keys" @10:1
+    given m:Map<map_enum_keys.Level,Int> = (map:Map<map_enum_keys.Level,Int> (case map_enum_keys.Level.High) 3 (case map_enum_keys.Level.Low) 1 (case map_enum_keys.Level.Mid) 2) @11:3
+    expect-eq (prim keys m) (list:List<map_enum_keys.Level> (case map_enum_keys.Level.Low) (case map_enum_keys.Level.Mid) (case map_enum_keys.Level.High)) @12:3
+    expect-eq (prim str m) "{Low:1,Mid:2,High:3}" @13:3
+  example "group_by" @15:1
+    given rs:List<map_enum_keys.Reading> = (list:List<map_enum_keys.Reading> (record map_enum_keys.Reading level=(case map_enum_keys.Level.High) value=1) (record map_enum_keys.Reading level=(case map_enum_keys.Level.Low) value=2) (record map_enum_keys.Reading level=(case map_enum_keys.Level.High) value=3)) @16:3
+    expect-eq (prim map.map (prim group_by rs (lambda (it:map_enum_keys.Reading)->map_enum_keys.Level {return (field level it);})) (lambda (k:map_enum_keys.Level,v:List<map_enum_keys.Reading>)->List<Int> {return (prim map.list v (lambda (it_2:map_enum_keys.Reading)->Int {return (field value it_2);})) @20:43;})) (map:Map<map_enum_keys.Level,List<Int>> (case map_enum_keys.Level.Low) (list:List<Int> 2) (case map_enum_keys.Level.High) (list:List<Int> 1 3)) @20:3

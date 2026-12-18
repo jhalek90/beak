@@ -1,0 +1,17 @@
+module spec_pass "spec_pass.beak"
+  intent "Specs that hold: generators honor refinements"
+  record Box @4:1
+    field w:Int{1..10}
+    field h:Int{1..10}
+  spec "ranges hold" forall(n:Int{-5..5},m:Int{>=100}) @8:1
+    expect (and:Bool (and:Bool (ge:Int{-5..5} n (neg:Int!E611 5)) (le:Int{-5..5} n 5)) (ge:Int{>=100} m 100)) @10:3
+  spec "string lengths hold" forall(s:Str{len 2..4}) @12:1
+    expect (and:Bool (ge:Int{>=0} (prim len.str s) 2) (le:Int{>=0} (prim len.str s) 4)) @14:3
+  spec "patterns hold" forall(s:Str{re r"[a-c]{3}-[0-9]"}) @16:1
+    expect (and:Bool (eq:Int{>=0} (prim len.str s) 5) (prim matches s "[a-c]{3}-[0-9]")) @18:3
+  spec "record fields hold" forall(b:spec_pass.Box) @20:1
+    expect (and:Bool (ge:Int (mul:Int{1..10}!E611 (field w b) (field h b)) 1) (le:Int (mul:Int{1..10}!E611 (field w b) (field h b)) 100)) @22:3
+  spec "maps have distinct keys" forall(m:Map<Str,Int>) @24:1
+    expect (and:Bool (eq:Int{>=0} (prim len.list (prim keys m)) (prim len.map m)) (eq:List<Str> (prim keys m) (prim sort (prim keys m)))) @26:3
+  spec "lists stay small" forall(xs:List<Int>) @28:1
+    expect (le:Int{>=0} (prim len.list xs) 8) @30:3

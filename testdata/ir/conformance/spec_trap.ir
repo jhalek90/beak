@@ -1,0 +1,8 @@
+module spec_trap "spec_trap.beak"
+  intent "A trap inside a spec is a counterexample too"
+  fn inv(n:Int)->Int @4:1
+    intent "100 divided by n"
+    body
+      return (div:Int!E611!E612 100 n) @6:3
+  spec "inverse is defined" forall(n:Int{-3..3}) @8:1
+    expect (ne:Int (call inv n) 1000) @10:3

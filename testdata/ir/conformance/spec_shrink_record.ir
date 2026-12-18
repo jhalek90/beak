@@ -1,0 +1,7 @@
+module spec_shrink_record "spec_shrink_record.beak"
+  intent "A failing spec shrinks record fields, respecting refinements"
+  record Pt @4:1
+    field x:Int{>=1}
+    field y:Int
+  spec "sum stays small" forall(p:spec_shrink_record.Pt) @8:1
+    expect (lt:Int (add:Int{>=1}!E611 (field x p) (field y p)) 5) @10:3

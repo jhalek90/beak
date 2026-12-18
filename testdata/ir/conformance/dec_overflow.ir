@@ -1,0 +1,10 @@
+module dec_overflow "dec_overflow.beak"
+  intent "A Dec of more than 28 significant digits traps"
+  fn grow(x:Dec)->Dec @4:1
+    intent "Times ten"
+    body
+      return (mul:Dec!E611 x 10d) @6:3
+  example "28 digits fit" @8:1
+    expect-eq (prim str (call grow 999999999999999999999999999d)) "9999999999999999999999999990" @9:3
+  example "29 digits trap" @11:1
+    expect-eq (call grow 9999999999999999999999999999d) 0d @12:3

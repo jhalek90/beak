@@ -1,0 +1,27 @@
+module task_fifo "task_fifo.beak"
+  intent "A channel keeps send order; recv gives None after close"
+  fn produce(ch:Chan<Int>,n:Int)->Unit!{task} @4:1
+    intent "Send 0..n then close"
+    body
+      for-list i:Int in (prim range 0 n) @6:3
+        eval (prim send!{task} ch i) @7:5
+      eval (prim close!{task} ch) @8:3
+  fn consume(n:Int)->List<Int>!{task} @10:1
+    intent "Receive everything through an unbuffered channel"
+    body
+      let ch:Chan<Int> = (prim chan!{task} 0) @12:3
+      eval (spawn (fn produce) ch n) @13:3
+      var got:List<Int> = (list:List<Int>) @14:3
+      for-chan v:Int in ch @15:3
+        set got = (add:List<Int> got (list:List<Int> v)) @16:5
+      return got @17:3
+  fn after_close()->List<Opt<Int>>!{task} @19:1
+    intent "Buffered values survive close, then None"
+    body
+      let ch:Chan<Int> = (prim chan!{task} 2) @21:3
+      eval (prim send!{task} ch 7) @22:3
+      eval (prim close!{task} ch) @23:3
+      return (list:List<Opt<Int>> (prim recv!{task} ch) (prim recv!{task} ch) (prim recv!{task} ch)) @24:3
+  example "order" @26:1
+    expect-eq (call consume!{task} 5) (list:List<Int> 0 1 2 3 4) @27:3
+    expect-eq (call after_close!{task}) (list:List<Opt<Int>> (case Opt<Int>.Some 7) (case Opt<Int>.None) (case Opt<Int>.None)) @28:3

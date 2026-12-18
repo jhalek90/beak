@@ -1,0 +1,40 @@
+module control_flow "control_flow.beak"
+  intent "if, while, for, break, continue and early return"
+  fn collatz(n:Int{>=1})->Int @4:1
+    intent "Steps to reach 1"
+    body
+      var x:Int{>=1} = n @6:3
+      var steps:Int = 0 @7:3
+      while @8:3
+        cond (ne:Int x 1)
+        if (eq:Int (rem:Int!E612 x 2) 0) @9:5
+          set x = (div:Int!E611!E612 x 2) @10:7
+        else
+          set x = (add:Int!E611 (mul:Int!E611 3 x) 1) @12:7
+        set steps = (add:Int!E611 steps 1) @13:5
+      return steps @14:3
+  fn odd_sum(xs:List<Int>)->Int @16:1
+    intent "Sum of odd elements before the first negative"
+    body
+      var total:Int = 0 @18:3
+      for-list x:Int in xs @19:3
+        if (lt:Int x 0) @20:5
+          break @21:7
+        if (eq:Int (rem:Int!E612 x 2) 0) @22:5
+          continue @23:7
+        set total = (add:Int!E611 total x) @24:5
+      return total @25:3
+  fn sign(n:Int)->Str @27:1
+    intent "Early return"
+    body
+      if (lt:Int n 0) @29:3
+        return "neg" @30:5
+      if (eq:Int n 0) @31:3
+        return "zero" @32:5
+      return "pos" @33:3
+  example "loops" @35:1
+    expect-eq (call collatz 6) 8 @36:3
+    expect-eq (call odd_sum (list:List<Int> 1 2 3 (neg:Int!E611 1) 5)) 4 @37:3
+    expect-eq (call sign (neg:Int!E611 3)) "neg" @38:3
+    expect-eq (call sign 0) "zero" @39:3
+    expect-eq (call sign 9) "pos" @40:3

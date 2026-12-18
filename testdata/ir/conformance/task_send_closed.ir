@@ -1,0 +1,10 @@
+module task_send_closed "task_send_closed.beak"
+  intent "Send on a closed channel traps"
+  fn bad()->Unit!{task} @4:1
+    intent "Send after close"
+    body
+      let ch:Chan<Int> = (prim chan!{task} 1) @6:3
+      eval (prim close!{task} ch) @7:3
+      eval (prim send!{task} ch 1) @8:3
+  example "send after close" @10:1
+    expect-eq (call bad!{task}) () @11:3

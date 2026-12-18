@@ -1,0 +1,65 @@
+module ingest "ingest.beak"
+  intent "Accept sensor readings as JSON, store each key once, refuse readings from the future"
+  needs db,clock
+  record Reading @5:1
+    field key:Str{len 1..64}
+    field sensor:Str{len>=1}
+    field value:Float
+    field at:Int{>=0}
+  record Tally @11:1
+    field written:Int{>=0}
+    field skipped:Int{>=0}
+    field rejected:Int{>=0}
+  fn store_all(rows:List<ingest.Reading>,now:Int{>=0})->Result<ingest.Tally,Str>!{db.read,db.write} @16:1
+    intent "Insert new keys, skip known keys, reject readings stamped after now"
+    ens-unwrap E614 "result.written+result.skipped+result.rejected==len(rows)" @19:3
+      check (eq:Int (add:Int!E611 (add:Int{>=0}!E611 (field written result) (field skipped result)) (field rejected result)) (prim len.list rows))
+    body
+      var written:Int = 0 @20:3
+      var skipped:Int = 0 @21:3
+      var rejected:Int = 0 @22:3
+      for-list r:ingest.Reading in rows @23:3
+        if (gt:Int{>=0} (field at r) now) @24:5
+          set rejected = (add:Int!E611 rejected 1) @25:7
+        else
+          let _t1:Result<Bool,Str> = (prim db.has!{db.read} "readings" (field key r))
+          if (is Err _t1) @26:13
+            return (case Result<Bool,Str>.Err (field error _t1)) @26:13
+          if (field value _t1) @26:5
+            set skipped = (add:Int!E611 skipped 1) @27:7
+          else
+            let _t2:Result<Unit,Str> = (prim db.insert!{db.write} "readings" (field key r) r)
+            if (is Err _t2) @29:7
+              return (case Result<Unit,Str>.Err (field error _t2)) @29:7
+            eval (field value _t2) @29:7
+            set written = (add:Int!E611 written 1) @30:7
+      return (case Result<ingest.Tally,Str>.Ok (record ingest.Tally written=written skipped=skipped rejected=rejected)) @31:3
+  fn handle(request:Request)->Response!{db.read,db.write,clock} @33:1
+    intent "POST a JSON array of readings; reply with the tally as JSON"
+    body
+      if (ne:Str (field method request) "POST") @35:3
+        return (prim http.reply 405 (map:Map<Str,Str> "error" "method not allowed")) @36:5
+      let parsed:Result<List<ingest.Reading>,Str> = (prim json.decode <List<ingest.Reading>> (field body request)) @37:3
+      match parsed @38:3
+        arm Err(msg) @39:5
+          return (prim http.reply 400 (map:Map<Str,Str> "error" msg)) @39:5
+        arm Ok(rows) @40:5
+          match (call store_all!{db.read,db.write} rows (check E615 Int{>=0} (prim clock.now!{clock}))) @41:7
+            arm Ok(t) @42:9
+              return (prim http.reply 200 t) @42:9
+            arm Err(msg_2) @43:9
+              return (prim http.reply 500 (map:Map<Str,Str> "error" msg_2)) @43:9
+  example "new keys are written, known keys skipped" @45:1
+    given-fake db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str> "k1"))) @46:3
+    given-fake clock:Fake = (prim fixed_clock 100) @47:3
+    given body:Str = "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},\n {\"key\":\"k2\",\"sensor\":\"s1\",\"value\":2.0,\"at\":20},\n {\"key\":\"k3\",\"sensor\":\"s2\",\"value\":0.5,\"at\":30}]" @48:3
+    expect-eq (call handle!{db.read,db.write,clock} (record Request method="POST" body=body)) (prim http.reply 200 (record ingest.Tally written=2 skipped=1 rejected=0)) @53:3
+  example "readings from the future are rejected" @55:1
+    given-fake db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str>))) @56:3
+    given-fake clock:Fake = (prim fixed_clock 100) @57:3
+    given body:Str = "[{\"key\":\"k9\",\"sensor\":\"s1\",\"value\":3.0,\"at\":500}]" @58:3
+    expect-eq (call handle!{db.read,db.write,clock} (record Request method="POST" body=body)) (prim http.reply 200 (record ingest.Tally written=0 skipped=0 rejected=1)) @59:3
+  example "wrong method and bad JSON" @61:1
+    given-fake db:Fake = (prim memdb (map:Map<Str,List<Str>> "readings" (list:List<Str>))) @62:3
+    expect-eq (field status (call handle!{db.read,db.write,clock} (record Request method="GET" body=""))) 405 @63:3
+    expect-eq (field status (call handle!{db.read,db.write,clock} (record Request method="POST" body="[{"))) 400 @64:3

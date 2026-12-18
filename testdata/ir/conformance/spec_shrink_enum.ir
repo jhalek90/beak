@@ -1,0 +1,18 @@
+module spec_shrink_enum "spec_shrink_enum.beak"
+  intent "A failing spec shrinks an enum to an earlier case"
+  enum Op @4:1
+    case 0 Noop @5:3
+    case 1 Add(n:Int) @6:3
+    case 2 Mul(n:Int) @7:3
+  fn apply(op:spec_shrink_enum.Op,x:Int)->Int @9:1
+    intent "Apply one op"
+    body
+      match op @11:3
+        arm Noop @12:5
+          return x @12:5
+        arm Add(n) @13:5
+          return (add:Int!E611 x n) @13:5
+        arm Mul(n_2) @14:5
+          return (mul:Int!E611 x n_2) @14:5
+  spec "ops keep zero" forall(op:spec_shrink_enum.Op) @16:1
+    expect (and:Bool (eq:Int (call apply op 0) 0) (is Noop op)) @18:3
