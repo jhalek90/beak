@@ -30,7 +30,7 @@ inside brackets. Exactly one space stays in these places and nowhere else:
 
 | where | example |
 |---|---|
-| after a keyword that something follows | `let x`, `fn f`, `return x`, `not (a)`, `spawn w(1)`, `needs none`, `for x`, `expect f(x)` |
+| after a keyword that something follows | `let x`, `fn f`, `return x`, `not a`, `spawn w(1)`, `needs none`, `for x`, `expect f(x)` |
 | around the word operators `and`, `or`, `in`, `is` | `a and b`, `k in m`, `x is Red` |
 | around `then` and `else` in an inline if | `if c then a else b` |
 | before the `if` of a guard | `Some(v) if v>0->v` |
@@ -39,7 +39,7 @@ inside brackets. Exactly one space stays in these places and nowhere else:
 | between two minus signs | `a- -b`, `- -x` (`--` would start a note) |
 | between a closing `>` and `=` | `let m:Map<Str,Int> ={}`, `type Box<T> =List<T>` (no `>=`) |
 
-A keyword followed by `(` keeps its space: `not (1 in xs)` *(proposed)*. A keyword with nothing
+A keyword followed by `(` keeps its space: `not (a or b)` *(proposed)*. A keyword with nothing
 after it on the line has no space: `return`, `break`, `select`, `else`; and `else->` in a select
 arm.
 
@@ -88,17 +88,43 @@ arm.
   node's indentation, and stays attached to it.
 - Note text is kept as written, without trailing spaces.
 
-## 5. Kept as written
+## 5. Parentheses, shorthand and what is kept
 
-The formatter keeps every choice the tree records, so these are part of the program text, not of
-the layout *(proposed; spec.md section 19, item 13)*:
+### Parentheses
+
+The formatter drops the parentheses the author wrote and prints exactly the ones the precedence
+rules need (grammar.md section 4.5): an operand whose operator binds looser than its position gets
+parentheses, every other operand none. So `((a+b))*(c)` becomes `(a+b)*c`, `a-(b-c)` keeps its
+parentheses, `not (a)` becomes `not a`, `-(-x)` becomes `- -x` and `f((x=>x),(y))` becomes
+`f(x=>x,y)`. A few places need parentheses for another reason, and keep them:
+
+- comparisons do not chain: `(a<b)==c`;
+- a lambda, inline `if`, inline `match` or `spawn` reaches as far right as it can, so as an operand
+  it is parenthesized: `(if c then 1 else 2)+1`, `(x=>x)(1)`;
+- an inline match that is not the last thing before a `|` or `,` of an enclosing inline match takes
+  the arms after it, so it is parenthesized: `match x|A->(match y|B->1|C->2)|D->3`;
+- before a call or a field, a case without payload (`(Red).x`, `(Red)(1)`) and a field shorthand
+  (`(.a).b`) keep them, since `Red(1)` would be a case with payload and `.a.b` one shorthand;
+- an expression in a string interpolation that starts with `{` (a map literal) is parenthesized,
+  since `{{` is a literal brace;
+- types: written parentheses go, except around a function type that is followed by effects that
+  are not its own: `fn f()->(Fn(Int)->Int)!{db}` (effects after a function type always belong to
+  it).
+
+### Field shorthand
+
+A record field whose value is the variable of the same name is always written in shorthand:
+`Report{order:order,n:(n),m:k}` becomes `Report{order,n,m:k}`.
+
+### What the formatter keeps
+
+The formatter keeps the other choices the tree records, so these are part of the program text, not
+of the layout *(proposed; spec.md section 19, item 13)*:
 
 - number spelling (`1_000`, `0x1F`, `12.50d`);
 - string form (plain, raw, raw block) and escapes; inside a plain string only the expressions in
   `{...}` are reprinted (`"{ a + 1 }"` becomes `"{a+1}"`); a raw block string keeps its lines
   byte for byte, including the indentation of its content and closing line;
-- parentheses, even redundant ones (`(a)+1`);
-- field shorthand (`Report{order}`) versus `Report{order:order}`;
 - qualified (`Signal.Success`) versus bare case names.
 
 A lambda with one parameter is written without parentheses (`a=>a`); with none or several, with
@@ -116,8 +142,8 @@ the canonical (`\n`) text, so it is the same on every checkout.
 `format.File(tree)` returns the text and, for every line-level node, the range of output lines it
 covers (`Result.Lines`); the id sidecar and the edit view use that map. `format.Source(name, src)`
 parses and formats. `ast.Equal` compares two trees the way the round-trip test does: spans, ids,
-note positions and the layout flags the formatter decides (`EnumDecl.Block`, `Lambda.Parens`) are
-ignored.
+note positions, written parentheses, the field shorthand and the layout flags the formatter decides
+(`EnumDecl.Block`, `Lambda.Parens`) are ignored.
 
 Performance (`go test ./internal/format -run '^$' -bench .`): the biggest example repeated 200
 times (about 420 KB) formats in about 6 ms, and parses and formats in about 20 ms (one run on a
