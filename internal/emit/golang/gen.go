@@ -164,6 +164,7 @@ type modGen struct {
 	descIdx map[string]string
 	tests   []testEntry
 	file    string
+	marks   []string // source-map markers: Beak location by marker number
 }
 
 type testEntry struct {
@@ -199,6 +200,10 @@ func (g *program) module(m *ir.Module) (src, test []byte, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	src, err = mg.sourceMap(src)
+	if err != nil {
+		return nil, nil, err
+	}
 	if len(mg.tests) > 0 {
 		test, err = gofmt(mg.n.pkg+"_test.go", mg.testFile())
 		if err != nil {
@@ -206,6 +211,30 @@ func (g *program) module(m *ir.Module) (src, test []byte, err error) {
 		}
 	}
 	return src, test, nil
+}
+
+var markRe = regexp.MustCompile(`[ \t]*//@@([0-9]+)`)
+
+// sourceMap removes the statement markers from formatted source and appends the line table
+// (rt.SourceMap) that locates runtime traps: Go line -> Beak "line:col #id".
+func (mg *modGen) sourceMap(src []byte) ([]byte, error) {
+	lines := strings.Split(string(src), "\n")
+	var table []string
+	for i, l := range lines {
+		m := markRe.FindStringSubmatch(l)
+		if m == nil {
+			continue
+		}
+		k, _ := strconv.Atoi(m[1])
+		table = append(table, strconv.Itoa(i+1)+"="+mg.marks[k])
+		lines[i] = markRe.ReplaceAllString(l, "")
+	}
+	out := strings.Join(lines, "\n")
+	if len(table) > 0 {
+		out += "\n// The source map: Go line -> Beak location, for traps raised inside the runtime.\n"
+		out += "var _ = rt.SourceMap(" + quote(mg.n.pkg+"/"+mg.n.pkg+".go") + ", " + quote(mg.file) + ", " + quote(strings.Join(table, ";")) + ")\n"
+	}
+	return gofmt(mg.n.pkg+".go", out)
 }
 
 type emitError struct{ msg string }
@@ -725,6 +754,11 @@ func (mg *modGen) examples(b *strings.Builder) {
 			names = append(names, quote(p.Name))
 		}
 		e.WriteString(", Names: []string{" + strings.Join(names, ", ") + "}")
+		var tys []string
+		for _, p := range t.Forall {
+			tys = append(tys, mg.desc(p.Type))
+		}
+		e.WriteString(", Types: []" + rt + "Type{" + strings.Join(tys, ", ") + "}")
 		if in != nil {
 			e.WriteString(", Seed: " + strconv.FormatUint(in.Seed, 10))
 			if in.Fail != "" {

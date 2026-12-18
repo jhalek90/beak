@@ -18,6 +18,7 @@ type writer struct {
 	temps *int
 	alias map[string]string // pattern bindings inlined into a guard
 	ret   []*ir.Type        // return type of the enclosing function or lambda (stack)
+	mark  string            // the Beak location of the statement whose first line comes next
 }
 
 func newWriter(mg *modGen, ret *ir.Type) *writer {
@@ -30,7 +31,45 @@ func newWriter(mg *modGen, ret *ir.Type) *writer {
 }
 
 func (w *writer) line(s string) {
+	if w.mark != "" {
+		// a source-map marker after the statement's first line, removed after formatting
+		m := " //@@" + strconv.Itoa(len(w.mg.marks))
+		w.mg.marks = append(w.mg.marks, w.mark)
+		w.mark = ""
+		if i := strings.Index(s, "\n"); i >= 0 {
+			s = s[:i] + m + s[i:]
+		} else {
+			s += m
+		}
+	}
 	w.b.WriteString(strings.Repeat("\t", w.ind) + s + "\n")
+}
+
+// srcOf gives a statement's location for the source map: "line:col" and " #id" with a sidecar.
+func srcOf(s ir.Stmt) ir.Src {
+	switch s := s.(type) {
+	case *ir.Let:
+		return s.Src
+	case *ir.Assign:
+		return s.Src
+	case *ir.Eval:
+		return s.Src
+	case *ir.If:
+		return s.Src
+	case *ir.Match:
+		return s.Src
+	case *ir.For:
+		return s.Src
+	case *ir.While:
+		return s.Src
+	case *ir.Return:
+		return s.Src
+	case *ir.Expect:
+		return s.Src
+	case *ir.Select:
+		return s.Src
+	}
+	return ir.Src{}
 }
 
 func (w *writer) temp(prefix string) string {
@@ -205,7 +244,7 @@ func (w *writer) stmts(ss []ir.Stmt) {
 	}
 }
 
-func (w *writer) declare(name string, t *ir.Type, v ir.Expr) {
+func (w *writer) declare(name string, t *ir.Type, v ir.Expr, fake bool) {
 	n := local(name)
 	if name == "_" {
 		if v != nil {
@@ -220,7 +259,7 @@ func (w *writer) declare(name string, t *ir.Type, v ir.Expr) {
 	} else {
 		w.line(n + " := " + w.typed(v, t))
 	}
-	if !w.used[name] {
+	if !w.used[name] && !fake {
 		w.line("_ = " + n)
 	}
 }
@@ -232,9 +271,15 @@ func isIntLit(e ir.Expr) bool {
 
 func (w *writer) stmt(s ir.Stmt) {
 	rt := w.mg.rt
+	if src := srcOf(s); src.Pos != "" {
+		w.mark = src.Pos
+		if src.ID != "" {
+			w.mark += " #" + src.ID
+		}
+	}
 	switch s := s.(type) {
 	case *ir.Let:
-		w.declare(s.Name, s.Type, s.Value)
+		w.declare(s.Name, s.Type, s.Value, s.Fake != "")
 		if s.Fake != "" {
 			w.line(rt() + "InstallFake(" + quote(s.Fake) + ", " + local(s.Name) + ")")
 		}
