@@ -313,6 +313,10 @@ func syncCmd(args []string, stdout, stderr io.Writer) int {
 
 func printReport(w io.Writer, file, sum string, rep *ids.Report) {
 	total := rep.Same + len(rep.Matched) + len(rep.New)
+	if rep.First {
+		fmt.Fprintf(w, "%s sum %s: %d ids, first sync (beak show --ids lists them)\n", file, sum, total)
+		return
+	}
 	fmt.Fprintf(w, "%s sum %s: %d ids: %d unchanged, %d re-attached, %d new, %d lost\n",
 		file, sum, total, rep.Same, len(rep.Matched), len(rep.New), len(rep.Lost))
 	for _, e := range rep.Matched {
@@ -334,11 +338,12 @@ func printReportJSON(w io.Writer, file, sum string, rep *ids.Report) {
 	out := struct {
 		File    string      `json:"file"`
 		Sum     string      `json:"sum"`
+		First   bool        `json:"first"`
 		Same    int         `json:"unchanged"`
 		Matched []ids.Entry `json:"reattached"`
 		New     []ids.Entry `json:"new"`
 		Lost    []lost      `json:"lost"`
-	}{File: file, Sum: sum, Same: rep.Same, Matched: rep.Matched, New: rep.New, Lost: []lost{}}
+	}{File: file, Sum: sum, First: rep.First, Same: rep.Same, Matched: rep.Matched, New: rep.New, Lost: []lost{}}
 	if out.Matched == nil {
 		out.Matched = []ids.Entry{}
 	}

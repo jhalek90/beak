@@ -216,7 +216,7 @@ func FuzzFormat(f *testing.F) {
 	})
 }
 
-// BenchmarkFormat formats the biggest example repeated 200 times (about 300 KB).
+// BenchmarkFormat formats the biggest example repeated 200 times (about 420 KB).
 func BenchmarkFormat(b *testing.B) {
 	src := benchInput(b)
 	tree, dl := parser.ParseFile("bench.beak", src)

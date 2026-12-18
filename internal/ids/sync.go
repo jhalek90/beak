@@ -21,6 +21,7 @@ type Entry struct {
 
 // Report says what a sync did.
 type Report struct {
+	First   bool    // there was no sidecar: every id is new
 	Same    int     // ids kept at the same path with the same first line
 	Matched []Entry // ids re-attached in another way (moved, name, edited)
 	New     []Entry // fresh ids
@@ -38,7 +39,7 @@ func (r *Report) Changed() bool { return len(r.Matched)+len(r.New)+len(r.Lost) >
 // were matched (edited in place). Unmatched nodes get fresh ids from the old next counter; old
 // ids left over are retired. Reconcile sets Node.ID and returns the new sidecar and a report.
 func Reconcile(old *Sidecar, nodes []*Node, sum string) (*Sidecar, *Report) {
-	rep := &Report{}
+	rep := &Report{First: old == nil}
 	next := 1
 	var rows []Row
 	if old != nil {
