@@ -57,6 +57,30 @@ def reformat_ids(text, kind):
     raise ValueError(kind)
 
 
+def outside_strings(text, f):
+    parts = re.split(r'("(?:[^"\\]|\\.)*")', text)
+    return "".join(p if i % 2 else f(p) for i, p in enumerate(parts))
+
+
+def tight(text):
+    """Drop optional spaces around operators and after `,` `:` (what style D does)."""
+    ops = r" (=>|->|==|<=|>=|\+|\*|-|=|\|>|<|>|!=) "
+    return outside_strings(text, lambda x: re.sub(r"([,:]) ", r"\1", re.sub(ops, r"\1", x)))
+
+
+def short_types(text):
+    def f(x):
+        for long, short in (("Int", "I"), ("Str", "S"), ("Float", "F"), ("Bool", "B")):
+            x = re.sub(rf"\b{long}\b", short, x)
+        return re.sub(r"\bList<([^<>]*)>", r"[\1]", x)
+    return outside_strings(text, f)
+
+
+def sigil_lite(text):
+    """No `let` keyword and `|` for pipes."""
+    return outside_strings(text, lambda x: re.sub(r"^(\s*)let ", r"\1", x.replace("|>", "|"), flags=re.M))
+
+
 def baseline_texts(prog):
     go = read("baseline", "go", prog, f"{prog}.go")
     go_test = read("baseline", "go", prog, f"{prog}_test.go")
@@ -126,6 +150,22 @@ def main():
         out.write(f"| {letter} | {nodes} | {plain} | {inline} | {pct(inline)} | {three} | {pct(three)} | "
                   f"{seq} | {pct(seq)} | {side} | {(inline - plain) / max(nodes, 1):.2f} |\n")
     out.write("\n")
+
+    out.write("## Where style D's savings come from: transforms applied to style A (o200k, no ids)\n\n")
+    a_texts = [strip_ids(rows[p]["A"]) for p in PROGRAMS]
+    a_total = sum(tok(t) for t in a_texts)
+    out.write("| variant | tokens | vs A |\n|---|---:|---:|\n")
+    variants = [("A as written", lambda t: t), ("A, tight spacing", tight), ("A, short type names", short_types),
+                ("A, no `let`, bar for pipe", sigil_lite), ("A, all three", lambda t: sigil_lite(short_types(tight(t))))]
+    for name, f in variants:
+        v = sum(tok(f(t)) for t in a_texts)
+        out.write(f"| {name} | {v} | {100 * (v - a_total) / a_total:+.1f}% |\n")
+    d_total = sum(tok(strip_ids(rows[p]["D"])) for p in PROGRAMS)
+    out.write(f"| style D for comparison | {d_total} | {100 * (d_total - a_total) / a_total:+.1f}% |\n\n")
+    ex = sum(tok(t[t.find("\nexample"):]) for t in a_texts if "\nexample" in t)
+    intents = sum(tok(" ".join(re.findall(r'intent "[^"]*"', t))) for t in a_texts)
+    out.write(f"In style A, example blocks are {ex} of {a_total} tokens ({100 * ex / a_total:.0f}%) and "
+              f"intent lines about {intents} ({100 * intents / a_total:.0f}%).\n\n")
 
     out.write("## Cheat sheet size\n\n")
     out.write("| style | tokens o200k | tokens cl100k | chars | lines |\n|---|---:|---:|---:|---:|\n")

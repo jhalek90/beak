@@ -369,7 +369,10 @@ class P:
                 self.arm(inline=True)
                 count += 1
             if not count:
-                self.err("match needs arms")
+                if self.peek() is None:
+                    self.block_match = True  # `let x = match y`, arms on the next indented lines
+                else:
+                    self.err("match needs arms")
 
     # patterns -------------------------------------------------------------
     def pattern(self):
@@ -467,7 +470,7 @@ def statement(p, toks):
     else:
         p.expr()
     p.done()
-    return None
+    return "match" if getattr(p, "block_match", False) else None
 
 
 def logical_lines(text, comment):
