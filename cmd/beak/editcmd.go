@@ -10,6 +10,7 @@ import (
 
 	"github.com/jhalek90/beak/internal/edit"
 	"github.com/jhalek90/beak/internal/ids"
+	"github.com/jhalek90/beak/internal/types"
 )
 
 const editUsage = `Usage: beak edit [FILE|-]
@@ -24,9 +25,11 @@ The batch is atomic: on a stale checksum (E501), an unknown id (E502), a result 
 parse (E504) or ops that overlap (E506) nothing is written, the diagnostic is printed as JSON
 and the exit code is 3. Otherwise the file is rewritten in canonical form, its sidecar updated
 (every node the batch did not touch keeps its id; a replaced node keeps its id) and the reply
-is printed as JSON: {"file","sum","new_ids":{"<op index>":[ids]},"lost":[ids]}.
+is printed as JSON: {"file","sum","new_ids":{"<op index>":[ids]},"lost":[ids]}, followed by the
+edited file's name and type diagnostics as JSON lines (they do not undo the edit).
 
-Exit codes: 0 applied, 2 malformed batch or usage error, 3 rejected, 4 a file cannot be read
+Exit codes: 0 applied and clean, 1 applied with errors in the result, 2 malformed batch or usage
+error, 3 rejected, 4 a file cannot be read
 or written or no beak.toml was found.
 `
 
@@ -111,5 +114,42 @@ func editCmd(args []string, stdout, stderr io.Writer, stdin io.Reader) int {
 	}
 	b, _ := json.Marshal(edit.Reply{File: proj.Rel, Sum: res.Sum, NewIDs: res.NewIDs, Lost: res.Lost})
 	fmt.Fprintln(stdout, string(b))
+	if editedDiags(path, proj, stdout) {
+		return exitProblems
+	}
 	return exitOK
+}
+
+// editedDiags type-checks the edited file and prints its diagnostics as JSON lines (spec.md
+// section 5.4: they follow the reply and do not undo the edit). It reports whether there were
+// errors.
+func editedDiags(path string, proj *ids.Project, stdout io.Writer) bool {
+	f, err := load(path)
+	if err != nil || f.res == nil {
+		return false
+	}
+	nodes, d := attachIDs(f, proj)
+	if d != nil {
+		return false
+	}
+	types.SetIDs(nodes)
+	tf := &types.File{Name: proj.Rel, Src: f.src, AST: f.tree, Sum: ids.Sum(f.res.Text)}
+	for _, info := range types.Check(addUsedFrom(path, tf)) {
+		if info.File != tf {
+			continue
+		}
+		for _, d := range info.Diags.Items {
+			fmt.Fprintln(stdout, d.JSON())
+		}
+		return info.Diags.Errors() > 0
+	}
+	return false
+}
+
+// addUsedFrom adds the modules used by tf, read from the directory of path.
+func addUsedFrom(path string, tf *types.File) []*types.File {
+	probe := &types.File{Name: filepath.ToSlash(path), AST: tf.AST}
+	all := addUsed([]*types.File{probe})
+	all[0] = tf
+	return all
 }

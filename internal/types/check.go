@@ -2,6 +2,7 @@ package types
 
 import (
 	"fmt"
+	"path"
 	"sort"
 	"strings"
 
@@ -110,6 +111,11 @@ func Check(files []*File) []*Info {
 			aliases: map[string]*aliasInfo{}, fns: map[string][]*FnSig{}, cases: map[string][]*CaseInfo{},
 			uses: map[string]*module{}}
 		info.mod = m
+		if base := strings.TrimSuffix(path.Base(f.Name), ".beak"); strings.HasSuffix(f.Name, ".beak") && base != m.name {
+			info.Diags.Add(diag.Diagnostic{Code: "E801", Pos: f.AST.Module.Sp.Start, ID: f.AST.Module.ID,
+				Expected: "module " + base, Got: "module " + m.name,
+				Msg: "module " + m.name + " is in file " + base + ".beak: the names must match"})
+		}
 		if _, dup := p.mods[m.name]; dup {
 			info.Diags.Add(diag.Diagnostic{Code: "E207", Pos: f.AST.Module.Sp.Start, ID: f.AST.Module.ID,
 				Msg: "duplicate module " + m.name + ": another file defines a module with this name"})

@@ -289,7 +289,7 @@ func (c *fnCtx) patText(p *pat) string {
 	if p.wild {
 		return "_"
 	}
-	name := p.name
+	name := strings.TrimPrefix(p.name, "lit:")
 	if p.ci != nil && len(c.m.cases[name])+len(c.p.prelude.cases[name]) > 1 {
 		name = p.ci.Enum.qualName(c.m.name) + "." + name
 	}
