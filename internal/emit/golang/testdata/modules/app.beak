@@ -1,0 +1,22 @@
+module app
+  intent "Uses the shapes module"
+  needs none
+
+use shapes
+
+fn big(s:shapes.Shape)->Bool
+  intent "Qualified type, function and case"
+  shapes.area(s)>100 and s.kind==shapes.Kind.Round
+
+fn make()->shapes.Shape
+  intent "Qualified record literal"
+  shapes.Shape{kind:shapes.Kind.Square,size:3}
+
+fn sizes(xs:List<shapes.Shape>)->Map<shapes.Kind,Int>
+  intent "Enum keys from another module"
+  xs|>fold({},(m,s)=>put(m,s.kind,s.size))
+
+example "across modules"
+  expect big(make())==false
+  expect str(make())=="Shape{{kind:Square,size:3}}"
+  expect str(sizes([make()]))=="{{Square:3}}"

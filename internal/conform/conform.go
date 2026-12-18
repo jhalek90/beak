@@ -44,9 +44,9 @@ type Options struct {
 // Package is the target package name the suite is emitted into.
 const Package = "conformance"
 
-// Deferral gives why a module cannot run on a target, or "" when it can. Since M4b the Python
-// target runs everything (effects, fakes, tasks and specs), so nothing is deferred; the hook
-// stays for targets under construction (Go M5, C# M6).
+// Deferral gives why a module cannot run on a target, or "" when it can. The Python (M4b) and
+// Go (M5) targets run everything (effects, fakes, tasks and specs), so nothing is deferred; the
+// hook stays for targets under construction (C# M6).
 func Deferral(m *ir.Module) string { return "" }
 
 // SpecInputs draws the inputs of every spec in infos with the reference interpreter's

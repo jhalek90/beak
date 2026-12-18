@@ -700,7 +700,14 @@ Status: proposed.
   traps with locations from a `.beakmap` source map, `contracts=false`, generated unittest tests
   for every example and spec (spec cases drawn by the interpreter and embedded), `beak test
   --target python`, the full conformance suite (114 of 114 lines) and the final `dist/python/`
-  layout. **M5**: Go emitter. **M6**: C# emitter; conformance suite
+  layout. **M5** (done): Go emitter ([docs/go-target.md](docs/go-target.md)): idiomatic typed Go
+  (structs for records, an interface plus a struct per case for enums, Go generics, `rt.Opt`/
+  `rt.Result`), the runtime package `beakrt` (standard library only), the same effects, fakes and
+  real bindings as Python, tasks on goroutines with the interpreter's baton-passing scheduler,
+  traps located by a per-file source map, `contracts=false`, a `go test` test per example and spec
+  with the embedded spec cases, `beak build --target go|all`, `beak test --target go`, `beak
+  conformance --target go` (116 of 116 lines, deterministic) and `dist/go/` (a `go.mod` module,
+  gofmt and `go vet` clean). **M6**: C# emitter; conformance suite
   passing on all three.
 - **M7**: the rest of `beak edit` (`append`, `move`, `rename`), `beak merge`, cheat-sheet
   teaching-cost measurement.
@@ -713,7 +720,7 @@ Status: proposed.
   `beak_rt.Db`) with an in-memory implementation; a SQL binding per target (a table of keys to
   JSON values) comes when a program needs one, as an optional add-on, never a dependency of the
   generated code.
-- **Go and C# emitters** are milestones M5 and M6 (docs/emitters.md has the checklist); **interop**
+- **The C# emitter** is milestone M6 (docs/emitters.md has the checklist; Go was M5); **interop**
   with target libraries is M9.
 - **Spec shrinking on targets.** Targets run the interpreter's cases without shrinking; a target
   could shrink with the same candidate order if counterexamples on targets matter.
@@ -731,7 +738,8 @@ Status: proposed.
 ## 19. Open items
 
 Status: items 21 to 51 are decided (D11, 2026-12-18); items 52 to 60 are open (found in M4a);
-items 61 to 68 are open (found in M4b); item 69 records a fix from the pre-M5 review;
+items 61 to 68 are open (found in M4b); item 69 records a fix from the pre-M5 review; items 70
+to 76 are open (found in M5);
 items 1 to 20 are as marked. On 2026-12-17 the
 owner accepted the proposed answers to the twelve open items of the first v0.2 draft; they are
 decision D10 in [docs/decisions.md](docs/decisions.md) and are written into the sections above.
@@ -997,3 +1005,37 @@ the behavior described here until the owner decides; details in
     (`clock_2`), and the Python emitter installed the fake under the local's name, so the
     interpreter passed and Python failed. `Let.Fake` is now the effect module (docs/ir.md);
     conformance program `fake_given_twice`. Recorded for the Go and C# emitters.
+70. **Go: real programs run on the deterministic scheduler** (M5). Generated Go runs tasks as
+    goroutines that pass a baton (one at a time), in tests and in real programs (`go run . MODULE
+    FUNCTION`, `rt.RunMain`), so a program behaves exactly as its tests did. Free-running
+    goroutines in real mode would be faster for CPU-bound tasks but make the order of results
+    across tasks differ from the tests, and the checker does not prove that values shared through
+    channels are race-free. Proposed: keep; revisit with M9 interop.
+71. **Item 52 now has two targets on the interpreter's side.** The Go runtime uses the same Go
+    libraries as the interpreter, so it agrees with the interpreter and not with semantics.md (and
+    Python) on regex `\s` (no `\v`), `json.decode` accepting a trailing `]` or `}`, and a computed
+    regex with unbalanced parentheses. One exception: a `Map<Str,_>` decode reports errors in
+    sorted key order on Go (the interpreter's order can vary). Proposed: fix item 52 in the
+    interpreter and the Go runtime together, with conformance programs, before M6.
+72. **Go representation** (M5; docs/go-target.md): one package per Beak module with exported
+    CamelCase functions and fields (`beak:"name"` tags keep the Beak names), enums as an interface
+    plus one struct per case (values converted to the interface where they are made), Opt and
+    Result as generic structs, `[]T` for lists, `rt.Map[K,V]` for maps, Unit-returning functions
+    returning `rt.Unit{}`, Go generics with explicit type arguments. Proposed: keep (the Go
+    counterpart of item 60).
+73. **Go dist layout** (item 1 for Go): `dist/go/go.mod` with the bare package name as module path
+    (`module examples`), `go 1.22`, no requirements; packages per module, `beakrt/`, `main.go`.
+    Proposed: keep.
+74. **Go emitter limits.** `spawn` with more than four arguments and a match guard whose
+    statements can return from the function (a `?` inside a guard) are "not supported" emitter
+    errors; nothing in the examples or the suite uses them. Dec literal patterns and guards that
+    need statements are supported (unlike Python, items 56 and 67). Proposed: lift when a program
+    needs them (a `SpawnN` taking a closure; a guard function returning a flag).
+75. **The type of an open type parameter.** The IR leaves a type the checker could not pin as a
+    parameter named `?` (`json.encode(Ok(1))`: the error type of the `Result`). Go needs a type
+    there and uses `rt.Unit`; the value is never inspected. Proposed: have the checker default
+    such parameters to `Unit` in the IR so every target sees the same type.
+76. **Lowering detail: a `?` returns an `Err`/`None` typed by its operand.** `x?` lowers to
+    `return Err(t.error)` whose case-literal type is the operand's `Result<A,E>`, not the
+    function's `Result<B,E>`. Python never noticed; Go retypes it from the enclosing function's
+    result. Proposed: lower it with the function's result type (ir.md).

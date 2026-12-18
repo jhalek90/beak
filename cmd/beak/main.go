@@ -82,9 +82,9 @@ const usage = `Usage: beak COMMAND [ARGS]
   show PATH --effects [--json]            print each function's effects and the module's
   sync [PATH...] [--json]                 re-attach ids after text edits; update .beak/ids
   edit [FILE|-]                           apply a JSON batch of edits by node id
-  test [PATH...] [--json] [--filter T]    run examples and specs (interpreter; --target python: generated tests)
+  test [PATH...] [--json] [--filter T]    run examples and specs (interpreter; --target python|go: generated tests)
   run FILE FUNCTION [ARG...]              call one function and print its result
-  build [PATH...] [--target T] [--check]  emit dist/<target>/ (python; --dump-ir prints the IR)
+  build [PATH...] [--target T] [--check]  emit dist/<target>/ (python, go; --dump-ir prints the IR)
   conformance [--target T] [--filter T]   run the conformance suite on a target
   explain CODE                            explain a diagnostic code
   help [TOPIC]                            help pages

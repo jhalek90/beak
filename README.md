@@ -6,7 +6,7 @@ Beak does not aim to replace those languages. It aims to replace how agents writ
 
 ## Status
 
-Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b, M2a, M2b, M3 and M4): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors, **name and type errors** (generics, refinement types, match exhaustiveness; [docs/types.md](docs/types.md)) and **effect and contract errors** (undeclared or unused effects, module `needs` caps, impure or always-false contracts, task and channel rules; [docs/effects.md](docs/effects.md)) with suggested fixes. `beak show --effects` prints what each function and module may touch. Every error code is in [docs/errors.md](docs/errors.md). The reference interpreter runs examples and specs: `beak test` (fakes for every effect, a deterministic task scheduler, spec generators with shrinking; [docs/semantics.md](docs/semantics.md)) and `beak run` to call one function, checked against a conformance suite of 80 programs ([docs/conformance.md](docs/conformance.md)) that every emitter must also pass. The first code generator, for **Python**, is done (M4): `beak build` lowers checked code to a target-neutral IR ([docs/ir.md](docs/ir.md)) and emits idiomatic Python 3.10+ with a self-contained runtime library into `dist/python/` ([docs/python-target.md](docs/python-target.md)): real effects through one installed context (deterministic fakes in tests), tasks and channels on a port of the interpreter's scheduler, traps that name the Beak line, and a unittest test for every example and spec. It passes the whole conformance suite. Go and C# follow. Each spec section says whether it is decided, proposed or open.
+Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b, M2a, M2b, M3, M4 and M5): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors, **name and type errors** (generics, refinement types, match exhaustiveness; [docs/types.md](docs/types.md)) and **effect and contract errors** (undeclared or unused effects, module `needs` caps, impure or always-false contracts, task and channel rules; [docs/effects.md](docs/effects.md)) with suggested fixes. `beak show --effects` prints what each function and module may touch. Every error code is in [docs/errors.md](docs/errors.md). The reference interpreter runs examples and specs: `beak test` (fakes for every effect, a deterministic task scheduler, spec generators with shrinking; [docs/semantics.md](docs/semantics.md)) and `beak run` to call one function, checked against a conformance suite of 80 programs ([docs/conformance.md](docs/conformance.md)) that every emitter must also pass. The first code generator, for **Python**, is done (M4): `beak build` lowers checked code to a target-neutral IR ([docs/ir.md](docs/ir.md)) and emits idiomatic Python 3.10+ with a self-contained runtime library into `dist/python/` ([docs/python-target.md](docs/python-target.md)): real effects through one installed context (deterministic fakes in tests), tasks and channels on a port of the interpreter's scheduler, traps that name the Beak line, and a unittest test for every example and spec. It passes the whole conformance suite. The **Go** generator is done too (M5): typed, idiomatic Go 1.22+ (structs, interfaces, generics) with a standard-library-only runtime package in `dist/go/` ([docs/go-target.md](docs/go-target.md)), the same effects and scheduler, a `go test` test for every example and spec, and the whole conformance suite passing. C# follows. Each spec section says whether it is decided, proposed or open.
 
 ## Build and try it
 
@@ -23,22 +23,30 @@ bin/beak test examples                 # run every example and spec on the refer
 bin/beak run examples/retry.beak backoff "Policy{max_attempts:3,base_ms:100,cap_ms:1000}" 3
 bin/beak build examples --target python    # check, test, then write dist/python/ (package, beak_rt.py, tests/)
 bin/beak test examples --target python     # run the generated unittest tests with Python 3.10+
+bin/beak build examples --target go        # write dist/go/ (go.mod, a package per module, beakrt/, go tests)
+bin/beak test examples --target go         # run the generated go tests (Go 1.22+)
 bin/beak build examples --check            # exit 1 when the committed dist/ is stale (for CI)
 bin/beak build --dump-ir examples/plan.beak   # the target-neutral IR as text
 bin/beak conformance --target python       # run the conformance suite on generated Python (needs Python 3.10+)
+bin/beak conformance --target go           # the same on generated Go
 bin/beak explain E107                  # what an error code means, with an example
 bin/beak help                          # commands and help topics; beak help cheatsheet
 ```
 
 `beak build` reads the targets from `beak.toml` (`targets = ["python"]` under `[project]`) or
-takes `--target`; `go` and `csharp` are recognized but not implemented yet (exit 2). Generated
-Python runs with the standard library only:
+takes `--target` (`python`, `go` or `all`); `csharp` is recognized but not implemented yet (exit 2).
+Generated Python and Go run with the standard library only:
 
 ```
 cd dist/python
 python -m unittest discover -s tests       # every example and spec of the committed build
 python -m examples                         # one result line per example and spec
 python -m examples retry backoff '{"max_attempts":3,"base_ms":100,"cap_ms":1000}' 3   # real effects
+
+cd dist/go
+go test ./...                              # every example and spec as a go test
+go run .                                   # one result line per example and spec
+go run . retry backoff '{"max_attempts":3,"base_ms":100,"cap_ms":1000}' 3            # real effects
 ```
 
 `[build] contracts = false` in `beak.toml` leaves `req`, `ens` and refinement checks out of the
@@ -106,13 +114,13 @@ Tests: `go test ./...`. Architecture and how to add an error code: [docs/archite
 | `docs/cheatsheet.md` | The one-page sheet that teaches Beak to an agent |
 | `docs/decisions.md` | Approved design decisions and why |
 | `docs/experiments/` | The syntax experiment and a temporary grammar checker |
-| `examples/` | Complete example programs (they check, pass `beak test` and build to `dist/python/examples/`) |
+| `examples/` | Complete example programs (they check, pass `beak test` and build to `dist/python/examples/` and `dist/go/`) |
 | `cmd/beak/` | The `beak` command |
 | `internal/` | Toolchain packages: `lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit`, `types`, `interp`, `ir`, `emit` (with `emit/python`), `conform` |
 | `testdata/` | Golden tests for the lexer, parser, formatter, type checker and IR; the conformance suite |
 | `docs/types.md` | The typing rules, inference, refinement checks and the prelude |
 | `docs/format.md`, `docs/ids.md`, `docs/edit-protocol.md` | The canonical format, node ids and the sidecar, edits by id |
-| `dist/` | Generated builds, committed: `dist/python/` is the Python build of `examples/` (package, runtime, `tests/`, README, pyproject) |
+| `dist/` | Generated builds, committed: `dist/python/` is the Python build of `examples/` (package, runtime, `tests/`, README, pyproject), `dist/go/` the Go build (module, packages with go tests, `beakrt/`, `main.go`) |
 | `CLAUDE.md` | Rules for AI agents working on this repo |
 | `LICENSE`, `NOTICE` | Apache-2.0 |
 

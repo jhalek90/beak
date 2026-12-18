@@ -21,11 +21,13 @@ Working now (M1a to M3):  beak check [PATH...] [--json] [--dump-ast] [--dump-typ
       Check, then run every example and spec on the reference interpreter with fakes
       (docs/semantics.md). Failures: E601 expect, E603 spec counterexample (shrunk, with the
       seed), E606 schedule-dependent result, trap codes E604 and E611 to E617.
-      --target python builds the files for Python and runs the generated unittest tests.
-  beak build [PATH...] [--target python] [--check] [--dump-ir] [--out DIR]
+      --target python|go builds the files for the target and runs the generated tests
+      (unittest, go test).
+  beak build [PATH...] [--target python|go|all] [--check] [--dump-ir] [--out DIR]
       Check, test, then write dist/python/ (package, beak_rt.py, tests/, README.md,
-      pyproject.toml). --check exits 1 when dist/ is stale.
-  beak conformance [--target python]
+      pyproject.toml) and dist/go/ (go.mod, a package per module with go tests, beakrt/,
+      main.go). --check exits 1 when dist/ is stale.
+  beak conformance [--target python|go]
       Run the conformance suite on generated code and compare with the manifest.
   beak run FILE FN [ARG...]
       Call one function with Beak-literal arguments and print the text form of its result.

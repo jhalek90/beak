@@ -1,11 +1,11 @@
-# Toolchain architecture (M1a, M1b, M2a, M2b, M3, M4)
+# Toolchain architecture (M1a, M1b, M2a, M2b, M3, M4, M5)
 
 The `beak` toolchain is written in Go, standard library only. In milestone M1a it reads `.beak`
 files, builds a syntax tree and reports syntax errors as data. M1b adds the canonical formatter,
 the node-id sidecar and edits by id. M2a adds name resolution and type checking, M2b effects,
 contract rules and the static checks of examples and specs, M3 the reference interpreter and
-`beak test`, M4 the IR and the Python emitter with effects, tasks and generated tests (spec.md
-section 18).
+`beak test`, M4 the IR and the Python emitter with effects, tasks and generated tests, M5 the Go
+emitter (spec.md section 18).
 
 ## Packages
 
@@ -24,6 +24,7 @@ section 18).
 | `internal/interp` | the reference interpreter (docs/semantics.md): values, the prelude, fakes, the task scheduler, JSON, refinement checks; `Program.Test` runs examples and specs (generators, shrinking, E601 to E617); `Program.SpecInputs` draws spec cases for emitters |
 | `internal/ir` | the target-neutral IR (docs/ir.md): `Lower` from checked modules, `Dump` for `beak build --dump-ir` and the goldens in `testdata/ir/` |
 | `internal/emit` | the emitter interface, the optional `Runner`, the target registry (docs/emitters.md) |
+| `internal/emit/golang` | the Go emitter, its embedded runtime package `runtime/beakrt/` (values, effects, scheduler, runner; also a package of this module, tested by `go test ./...`), the generated go tests, `go.mod`, `main.go` and the `rt.SourceMap` line tables, and the runner (`Compile` = `go vet`, `RunExamples`, `RunTests`; docs/go-target.md) |
 | `internal/emit/python` | the Python emitter, its embedded runtime `runtime/beak_rt.py` (effects, scheduler, test runners), the generated tests, README, pyproject and `.beakmap` source maps, and the runner (`Compile`, `RunExamples`, `RunTests`; docs/python-target.md) |
 | `internal/conform` | the conformance harness shared by `beak conformance` and the emitter tests, and `SpecInputs` for `beak build`/`beak test --target` (docs/conformance.md) |
 | `internal/version` | the toolchain version written into generated headers |
@@ -64,6 +65,7 @@ file bytes
   -> emit.Emitter.Emit    target files + Runtime files -> dist/<target>/     (beak build [--check])
   -> conform.Run          emit, compile, run examples and specs, compare with the manifest (beak conformance)
   -> python.RunTests      run dist/python/tests with unittest (beak test --target python)
+  -> golang.RunTests      run go test ./... in dist/go (beak test --target go)
 ```
 
 **IR lowering.** One pass per function over the checked tree with a scope chain: names that
@@ -77,6 +79,13 @@ record their captures while names are looked up through the lambda boundaries.
 functions and examples, assembled with only the imports that were used. Expressions are printed
 with Python precedence; a lambda whose body needs statements is hoisted to a local `def` just
 before the statement that uses it.
+
+**Go emitter.** Per module (one Go package each): type definitions, functions, examples and the
+`Tests`/`Funcs` tables, then the descriptor functions and package-level descriptors; the text is
+assembled with only the imports used and run through `go/format`, so a syntax slip is an emitter
+error. Statement marker comments placed before formatting give the source-map line table, then
+are removed. Expressions are typed Go: an expression's Go type is always the Go type of its IR
+type (Int literals become `int64(n)` where Go would infer `int`).
 
 **Interpreter.** A tree walker over the checked AST: `eval` for expressions (with the runtime
 refinement check of `Info.Checks` after each marked expression), `exec` for statements returning a

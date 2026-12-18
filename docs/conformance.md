@@ -1,6 +1,6 @@
 # The conformance suite
 
-Status: M3; the emitter harness is M4 (Python passes every line). The suite pins Beak's runtime semantics ([semantics.md](semantics.md)) as programs, so
+Status: M3; the emitter harness is M4 (Python and, since M5, Go pass every line). The suite pins Beak's runtime semantics ([semantics.md](semantics.md)) as programs, so
 that the reference interpreter and every emitter (Python M4, Go M5, C# M6) are tested against
 exactly the same files.
 
@@ -88,9 +88,10 @@ every target:
 
 Every target provides the same runner contract: each generated module exposes its examples as an
 ordered list of `(name, function)` and its source file name, and a package entry point runs them
-all (Python: `python -m <package>`; Go and C# will use a generated `main` or test that prints the
-same lines). On Python (M4) all 114 lines pass and nothing is deferred; the Go test also runs the
-package twice and requires the same lines (determinism).
+all (Python: `python -m <package>`; Go: `go run .`, the generated `main.go`; C# will have a
+generated `main` that prints the same lines). On Python and Go all 116 lines pass and nothing is
+deferred; the Go emitter's test also runs the built package twice and requires the same lines
+(determinism).
 
 ## Adding a program
 
