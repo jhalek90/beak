@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhalek90/beak/internal/emit"
 	"github.com/jhalek90/beak/internal/ir"
 )
 
@@ -59,40 +60,72 @@ func (mg *modGen) fn(b *strings.Builder, f *ir.Func) {
 	if f.Intent != "" {
 		w.line(`"""` + docText(f.Intent) + `"""`)
 	}
-	for _, c := range f.Req {
+	contracts := !mg.cfg.NoContracts
+	req, ens := f.Req, f.Ens
+	if !contracts {
+		req, ens = nil, nil
+	}
+	for _, c := range req {
 		w.contract(c, f.Name)
 	}
-	if len(f.Ens) == 0 {
+	// A function with the task effect waits for the tasks its call spawned before it returns
+	// (D10): its body runs inside rt.enter()/rt.leave().
+	task := hasTask(f.Effects)
+	if len(ens) == 0 && !task {
 		n := b.Len()
 		for _, s := range f.Body {
 			w.stmt(s)
 		}
-		if b.Len() == n && f.Intent == "" && len(f.Req) == 0 {
+		if b.Len() == n && f.Intent == "" && len(req) == 0 {
 			w.line("pass")
 		}
 		return
 	}
 	w.line("def body() -> " + mg.hint(f.Ret) + ":")
 	w.block(f.Body)
+	call := func(v string) {
+		if task {
+			w.line("_frame = rt.enter()")
+		}
+		w.line(v + " = body()")
+		if task {
+			w.line("rt.leave(_frame)")
+		}
+	}
+	if len(ens) == 0 {
+		call("result")
+		w.line("return result")
+		return
+	}
 	if f.EnsUnwrap {
-		w.line("out = body()")
+		call("out")
 		mg.imports["Some"] = true
 		mg.imports["Ok"] = true
 		w.line("if isinstance(out, (Some, Ok)):")
 		w.ind++
 		w.line("result = out.value")
-		for _, c := range f.Ens {
+		for _, c := range ens {
 			w.contract(c, f.Name)
 		}
 		w.ind--
 		w.line("return out")
 		return
 	}
-	w.line("result = body()")
-	for _, c := range f.Ens {
+	call("result")
+	for _, c := range ens {
 		w.contract(c, f.Name)
 	}
 	w.line("return result")
+}
+
+// hasTask reports whether a function declares the task effect (it may spawn).
+func hasTask(effects []string) bool {
+	for _, e := range effects {
+		if e == "task" || strings.HasPrefix(e, "task.") {
+			return true
+		}
+	}
+	return false
 }
 
 func (w *writer) contract(c *ir.Contract, fn string) {
@@ -115,40 +148,104 @@ func (w *writer) contract(c *ir.Contract, fn string) {
 var nonWord = regexp.MustCompile(`[^a-z0-9]+`)
 
 func (mg *modGen) examples(b *strings.Builder) {
-	var entries []string
+	var exEntries, specEntries []string
 	used := map[string]bool{}
-	any := false
+	fnName := func(prefix, name string) string {
+		base := prefix + strings.Trim(nonWord.ReplaceAllString(strings.ToLower(name), "_"), "_")
+		n := base
+		for i := 2; used[n]; i++ {
+			n = base + "_" + strconv.Itoa(i)
+		}
+		used[n] = true
+		return n
+	}
 	for _, t := range mg.m.Tests {
-		if t.Spec {
-			b.WriteString("\n\n" + srcComment(t.Src, mg.m.File))
-			b.WriteString("# spec " + pyStr(t.Name) + ": property tests are generated from milestone M4b on.\n")
-			continue
-		}
-		any = true
-		base := "example_" + strings.Trim(nonWord.ReplaceAllString(strings.ToLower(t.Name), "_"), "_")
-		name := base
-		for i := 2; used[name]; i++ {
-			name = base + "_" + strconv.Itoa(i)
-		}
-		used[name] = true
 		b.WriteString("\n\n" + srcComment(t.Src, mg.m.File))
 		w := &writer{mg: mg, b: b}
-		w.line("def " + name + "(t: rt.Tester) -> None:")
+		if !t.Spec {
+			name := fnName("example_", t.Name)
+			w.line("def " + name + "(t: rt.Tester) -> None:")
+			w.ind++
+			w.line(`"""Example ` + pyStr(t.Name) + `."""`)
+			for _, s := range t.Body {
+				w.stmt(s)
+			}
+			exEntries = append(exEntries, "    ("+pyStr(t.Name)+", "+name+"),")
+			mg.tests = append(mg.tests, testEntry{name: t.Name, fn: name})
+			continue
+		}
+		name := fnName("spec_", t.Name)
+		ps := []string{"t: rt.Tester"}
+		var names, descs []string
+		for _, p := range t.Forall {
+			ps = append(ps, pyName(p.Name)+": "+mg.hint(p.Type))
+			names = append(names, pyStr(p.Name))
+			descs = append(descs, mg.desc(p.Type))
+		}
+		w.line("def " + name + "(" + strings.Join(ps, ", ") + ") -> None:")
 		w.ind++
-		w.line(`"""Example ` + pyStr(t.Name) + `."""`)
+		w.line(`"""Spec ` + pyStr(t.Name) + `: one case; the cases are in ` + strings.ToUpper(name) + `_CASES."""`)
 		for _, s := range t.Body {
 			w.stmt(s)
 		}
-		entries = append(entries, "    ("+pyStr(t.Name)+", "+name+"),")
+		w.ind--
+		in := mg.cfg.Specs[emit.SpecKey(mg.m.Name, t.Name)]
+		cases := strings.ToUpper(name) + "_CASES"
+		seed := "None"
+		b.WriteString("\n\n# The inputs of spec " + pyStr(t.Name) + ", drawn by beak's generators")
+		if in != nil {
+			seed = strconv.FormatUint(in.Seed, 10)
+			b.WriteString(" (seed " + seed + ", " + strconv.Itoa(len(in.Cases)) + " cases)")
+		}
+		b.WriteString(": JSON per parameter.\n")
+		if in != nil && in.Fail != "" {
+			b.WriteString("# Generation stopped: " + in.Fail + "\n")
+		}
+		b.WriteString(cases + " = (\n")
+		if in != nil {
+			for _, c := range in.Cases {
+				var vs []string
+				for _, v := range c {
+					vs = append(vs, pyStr(v))
+				}
+				tail := ")"
+				if len(vs) == 1 {
+					tail = ",)"
+				}
+				b.WriteString("    (" + strings.Join(vs, ", ") + tail + ",\n")
+			}
+		}
+		b.WriteString(")\n")
+		tup := func(xs []string) string {
+			if len(xs) == 1 {
+				return "(" + xs[0] + ",)"
+			}
+			return "(" + strings.Join(xs, ", ") + ")"
+		}
+		specEntries = append(specEntries, "    ("+pyStr(t.Name)+", "+name+", "+tup(names)+", "+tup(descs)+", "+cases+", "+seed+"),")
+		mg.tests = append(mg.tests, testEntry{spec: true, name: t.Name, fn: name, index: len(specEntries) - 1})
 	}
 	b.WriteString("\n\nEXAMPLES = [\n")
-	for _, e := range entries {
+	for _, e := range exEntries {
 		b.WriteString(e + "\n")
 	}
 	b.WriteString("]\n")
-	if any {
-		b.WriteString("\n\nif __name__ == \"__main__\":\n    rt.main_examples(BEAK_FILE, EXAMPLES)\n")
+	b.WriteString("\nSPECS = [\n")
+	for _, e := range specEntries {
+		b.WriteString(e + "\n")
 	}
+	b.WriteString("]\n")
+	if len(mg.tests) > 0 {
+		b.WriteString("\n\nif __name__ == \"__main__\":\n    rt.main_examples(BEAK_FILE, EXAMPLES, SPECS)\n")
+	}
+}
+
+// testEntry is one example or spec, for the generated unittest file.
+type testEntry struct {
+	spec  bool
+	name  string // the Beak name
+	fn    string // the generated function
+	index int    // specs: the index in SPECS
 }
 
 // ---- statements ----
@@ -468,6 +565,9 @@ func (w *writer) expr1(e ir.Expr) (string, int) {
 	case *ir.Format:
 		return w.format(e)
 	case *ir.Check:
+		if mg.cfg.NoContracts {
+			return w.expr1(e.X)
+		}
 		return "rt.check(" + w.expr(e.X, pLambda) + ", " + mg.desc(e.Want) + ", " + pyStr(mg.at(e.Src)) + ")", pAtom
 	case *ir.Spawn:
 		return "rt.spawn(" + w.args(append([]ir.Expr{e.Fn}, e.Args...)) + ")", pAtom

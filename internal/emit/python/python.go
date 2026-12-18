@@ -51,16 +51,27 @@ func (e *Emitter) Emit(p *ir.Program, cfg emit.Config) ([]emit.File, error) {
 	g := newProgram(p)
 	var files []emit.File
 	var names []string
+	tested := false
 	for _, m := range p.Modules {
-		src, err := g.module(m, cfg)
+		src, tests, err := g.module(m, cfg)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", m.File, err)
 		}
 		files = append(files, emit.File{Path: pkg + "/" + pyName(m.Name) + ".py", Data: []byte(src)})
 		names = append(names, pyName(m.Name))
+		if len(tests) > 0 {
+			tested = true
+			files = append(files, emit.File{Path: "tests/test_" + m.Name + ".py", Data: []byte(testFile(pkg, m, tests, cfg))})
+		}
 	}
 	files = append(files, emit.File{Path: pkg + "/__init__.py", Data: []byte(initFile(pkg, names, cfg))})
 	files = append(files, emit.File{Path: pkg + "/__main__.py", Data: []byte(mainFile(pkg, names, cfg))})
+	if tested {
+		files = append(files, emit.File{Path: "tests/__init__.py", Data: []byte(header(cfg, "the Beak modules of "+pkg) +
+			`"""unittest tests generated from the examples and specs (python -m unittest discover -s tests)."""` + "\n")})
+	}
+	files = append(files, emit.File{Path: "README.md", Data: []byte(readmeFile(pkg, names, cfg))})
+	files = append(files, emit.File{Path: "pyproject.toml", Data: []byte(pyprojectFile(pkg, cfg))})
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return files, nil
 }
@@ -79,7 +90,7 @@ func initFile(pkg string, mods []string, cfg emit.Config) string {
 func mainFile(pkg string, mods []string, cfg emit.Config) string {
 	var b strings.Builder
 	b.WriteString(header(cfg, "the Beak modules of "+pkg))
-	b.WriteString(`"""Run the examples of every module and print one line per example (docs/conformance.md)."""` + "\n\n")
+	b.WriteString(`"""Run the examples and specs of every module and print one line each (docs/conformance.md)."""` + "\n\n")
 	b.WriteString("import importlib\nimport sys\n\nimport beak_rt as rt\n\n")
 	b.WriteString("MODULES = (\n")
 	for _, m := range mods {
@@ -94,7 +105,7 @@ func mainFile(pkg string, mods []string, cfg emit.Config) string {
         except Exception as exc:  # report and go on with the other modules
             print(f"{name}|import|{type(exc).__name__}|E901 {exc}")
             continue
-        for line in rt.run_examples(module.BEAK_FILE, module.EXAMPLES):
+        for line in rt.run_examples(module.BEAK_FILE, module.EXAMPLES, module.SPECS):
             print(line)
     return 0
 
@@ -117,7 +128,7 @@ func init() {
 	abs all any bool callable dict dir float format frozenset getattr hash id int isinstance iter len list
 	map max min next object print range repr reversed round set slice sorted str sum super tuple zip
 	rt dataclass annotations Callable TypeVar Map Some NONE None_ Ok Err Opt Result Dec
-	EXAMPLES BEAK_FILE self cls`) {
+	EXAMPLES SPECS BEAK_FILE self cls`) {
 		pyReserved[w] = true
 	}
 }
@@ -268,12 +279,14 @@ type modGen struct {
 	descs   []string          // descriptor constant definitions, in dependency order
 	descOf  map[string]string // type text -> constant name
 	lamN    int
+	tests   []testEntry
 }
 
-func (g *program) module(m *ir.Module, cfg emit.Config) (string, error) {
+func (g *program) module(m *ir.Module, cfg emit.Config) (string, []testEntry, error) {
 	mg := &modGen{g: g, m: m, cfg: cfg, imports: map[string]bool{}, needs: map[string]bool{},
 		tvars: map[string]bool{}, descOf: map[string]string{}}
-	return mg.run()
+	out, err := mg.run()
+	return out, mg.tests, err
 }
 
 func (mg *modGen) run() (out string, err error) {
