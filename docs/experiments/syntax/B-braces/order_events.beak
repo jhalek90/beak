@@ -1,0 +1,54 @@
+module order_events { #fo3r
+  intent "Group order events and give each order a verdict"
+  needs none
+}
+
+enum Step { Placed, Packed, Shipped, Delivered } #u6xp
+
+type Event { order: Str{len>=1}, step: Step, at: Int{>=0} } #wund
+
+enum Verdict { Complete, Missing(steps: List<Step>), Duplicates(steps: List<Step>) } #sf3j
+
+type Report { order: Str, verdict: Verdict, events: Int{>=1} } #jls4
+
+fn verdict(steps: List<Step>) -> Verdict { #jwsz
+  intent "Duplicates win over missing steps"
+  let dups = Step.all |> filter(s => count(steps, s) > 1) #qtdu
+  let missing = Step.all |> filter(s => not contains(steps, s)) #bd8c
+  if len(dups) > 0 { #aan9
+    return Duplicates(dups) #c2tf
+  }
+  if len(missing) > 0 { #wd5m
+    return Missing(missing) #ezq3
+  }
+  Complete #eb5m
+}
+
+fn summarize(events: List<Event>) -> List<Report> { #em8q
+  intent "One report per order, sorted by order"
+  ens len(result) <= len(events) #odbh
+  events #gdut
+    |> group_by(.order)
+    |> map((order, evs) => Report{order, verdict: verdict(evs |> map(.step)), events: len(evs)})
+}
+
+example "complete and missing" { #aftv
+  given evs = [ #tqzo
+    Event{order: "ORD-1001", step: Placed, at: 10},
+    Event{order: "ORD-1002", step: Placed, at: 12},
+    Event{order: "ORD-1001", step: Packed, at: 20},
+    Event{order: "ORD-1001", step: Shipped, at: 30},
+    Event{order: "ORD-1002", step: Packed, at: 31},
+    Event{order: "ORD-1001", step: Delivered, at: 40}]
+  expect summarize(evs) == [ #fz0t
+    Report{order: "ORD-1001", verdict: Complete, events: 4},
+    Report{order: "ORD-1002", verdict: Missing([Shipped, Delivered]), events: 2}]
+}
+
+example "duplicates win" { #yr6q
+  given evs = [ #gx94
+    Event{order: "ORD-1003", step: Placed, at: 1},
+    Event{order: "ORD-1003", step: Placed, at: 2},
+    Event{order: "ORD-1003", step: Packed, at: 3}]
+  expect summarize(evs) == [Report{order: "ORD-1003", verdict: Duplicates([Placed]), events: 3}] #ikbc
+}

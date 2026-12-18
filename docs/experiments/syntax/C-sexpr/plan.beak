@@ -1,0 +1,34 @@
+(module #nmmh plan
+  (intent "Diff desired bin quantities against current ones and emit a plan")
+  (needs))
+
+(enum #mf8f Action (Create (key Str) (qty (Int (>= 0)))) (Update (key Str) (from (Int (>= 0))) (to (Int (>= 0)))) (Delete (key Str)))
+
+(fn #ivcs plan ((desired (Map Str (Int (>= 0)))) (current (Map Str (Int (>= 0))))) (List Action)
+  (intent "Create, update or delete so current becomes desired, sorted by key")
+  (ens #zncp (<= (len result) (+ (len desired) (len current))))
+  (let #s4yb changes
+    (-> desired
+      (filter (lambda (k q) (!= (get current k) (Some q))))
+      (map (lambda (k q)
+        (match (get current k)
+          ((Some old) (Update k old q))
+          (None (Create k q)))))))
+  (let #mp6x removals (-> current (filter (lambda (k _) (not (contains (keys desired) k)))) (map (lambda (k _) (Delete k)))))
+  (-> #ovkw (+ changes removals) (sort_by .key)))
+
+(fn #qqy7 counts ((actions (List Action))) Str
+  (intent "One-line summary of a plan")
+  (let #xef4 c (-> actions (filter (lambda (a) (is a Create))) (len)))
+  (let #omkh u (-> actions (filter (lambda (a) (is a Update))) (len)))
+  (let #rrtn d (-> actions (filter (lambda (a) (is a Delete))) (len)))
+  (return #c9zw "create={c} update={u} delete={d}"))
+
+(example #rv7h "create, update and delete"
+  (given #mkl5 desired {"A1" 5 "B2" 3 "C3" 0})
+  (given #wtzu current {"B2" 3 "C3" 2 "D4" 1})
+  (expect #wkm1 (== (plan desired current) [(Create "A1" 5) (Update "C3" 2 0) (Delete "D4")])))
+
+(example #gbf2 "summary line"
+  (given #hfv4 actions [(Create "A1" 5) (Update "C3" 2 0) (Delete "D4")])
+  (expect #yyrc (== (counts actions) "create=1 update=1 delete=1")))

@@ -1,0 +1,48 @@
+(module #zve9 ingest
+  (intent "Accept sensor readings as JSON and store each key once")
+  (needs http db.read db.write))
+
+(type #risy Reading
+  (key (Str (len 1 64)))
+  (sensor (Str (len>= 1)))
+  (value Float)
+  (at (Int (>= 0))))
+
+(type #qbdl Tally
+  (written (Int (>= 0)))
+  (skipped (Int (>= 0))))
+
+(fn #shtm store_all ((rows (List Reading))) (Result Tally Str)
+  (intent "Insert readings whose key is new; count the rest as skipped")
+  (effects db.read db.write)
+  (ens #d0g5 (== (+ result.written result.skipped) (len rows)))
+  (var #znhm t (Tally :written 0 :skipped 0))
+  (for #v0iw (r rows)
+    (if #o8kk (try (db.has "readings" r.key))
+      (set #d2k7 t (Tally :written t.written :skipped (+ t.skipped 1)))
+      (do
+        (try #zq01 (db.insert "readings" r.key r))
+        (set #d11w t (Tally :written (+ t.written 1) :skipped t.skipped)))))
+  (Ok #rma5 t))
+
+(fn #fa51 handle ((request Request)) Response
+  (intent "POST a JSON array of readings; reply with written and skipped counts")
+  (effects http db.read db.write)
+  (when #sttg (!= request.method "POST")
+    (return #fcki (http.reply 405 {"error" "method not allowed"})))
+  (match #gtio (json.decode (List Reading) request.body)
+    (#i5q0 (Err msg) (http.reply 400 {"error" msg}))
+    (#skrr (Ok rows)
+      (match #snag (store_all rows)
+        (#i1jm (Ok t) (http.reply 200 t))
+        (#nqbx (Err msg) (http.reply 500 {"error" msg}))))))
+
+(example #khmb "new keys are written"
+  (given #ylof db (memdb {"readings" []}))
+  (given #inwg body "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},{\"key\":\"k2\",\"sensor\":\"s1\",\"value\":2.0,\"at\":20}]")
+  (expect #d0t0 (== (handle (Request :method "POST" :body body)) (http.reply 200 (Tally :written 2 :skipped 0)))))
+
+(example #xyca "known keys are skipped"
+  (given #moxd db (memdb {"readings" ["k1"]}))
+  (given #pk3h body "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},{\"key\":\"k3\",\"sensor\":\"s2\",\"value\":0.5,\"at\":30}]")
+  (expect #vn5n (== (handle (Request :method "POST" :body body)) (http.reply 200 (Tally :written 1 :skipped 1)))))

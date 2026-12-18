@@ -1,0 +1,33 @@
+@retry "Retry with capped exponential backoff, as a pure state machine" !{} #p3pn
+$Policy{max_attempts:I{>=1},base_ms:I{>=1},cap_ms:I{>=1}} #pfao
+%State=Ready(attempt:I)|Waiting(attempt:I,delay_ms:I)|Succeeded(attempts:I)|GaveUp(attempts:I) #paz2
+%Event=Ok|Fail|TimerFired #e8l0
+
+&backoff(p:Policy,attempt:I{>=1})I{>=0} "Delay before the next try: base doubled per attempt, capped" #js40
+  > $r<=p.cap_ms #rzqj
+  min(p.cap_ms,p.base_ms*pow(2,attempt-1)) #xj49
+
+&step(p:Policy,state:State,event:Event)State!S "One transition; an unexpected event is an error" #qexg
+  ??state,event #o725
+    Ready(a),Ok->Ok(Succeeded(a)) #ne6t
+    Ready(a),Fail-> #p6gk
+      ?a>=p.max_attempts #yl6c
+        Ok(GaveUp(a)) #tmtb
+      :
+        Ok(Waiting(a,backoff(p,a))) #ha8c
+    Waiting(a,_),TimerFired->Ok(Ready(a+1)) #bgqv
+    _->Err("bad event {event} in state {state.$}") #jfxa
+
+&run(p:Policy,events:[Event])State!S "Start at Ready(1) and apply events, stopping at the first error" #vfjr
+  ~state=Ready(1) #orvi
+  *e:events #wh4a
+    state:=step(p,state,e)? #wzyx
+  Ok(state) #bh2p
+
+=:"succeeds on the third try" #zzev
+  p=Policy{max_attempts:3,base_ms:100,cap_ms:1000} #lzkl
+  =run(p,[Fail,TimerFired,Fail,TimerFired,Ok])==Ok(Succeeded(3)) #u2j9
+
+=:"Ok while waiting is an error" #ghrg
+  p=Policy{max_attempts:3,base_ms:100,cap_ms:1000} #y9hv
+  =run(p,[Fail,Ok])==Err("bad event Ok in state Waiting") #ovox

@@ -1,0 +1,43 @@
+(module #p3pn retry
+  (intent "Retry with capped exponential backoff, as a pure state machine")
+  (needs))
+
+(type #pfao Policy
+  (max_attempts (Int (>= 1)))
+  (base_ms (Int (>= 1)))
+  (cap_ms (Int (>= 1))))
+
+(enum #paz2 State (Ready (attempt Int)) (Waiting (attempt Int) (delay_ms Int)) (Succeeded (attempts Int)) (GaveUp (attempts Int)))
+
+(enum #e8l0 Event Ok Fail TimerFired)
+
+(fn #js40 backoff ((p Policy) (attempt (Int (>= 1)))) (Int (>= 0))
+  (intent "Delay before the next try: base doubled per attempt, capped")
+  (ens #rzqj (<= result p.cap_ms))
+  (min #xj49 p.cap_ms (* p.base_ms (pow 2 (- attempt 1)))))
+
+(fn #qexg step ((p Policy) (state State) (event Event)) (Result State Str)
+  (intent "One transition; an unexpected event is an error")
+  (match #o725 [state event]
+    (#ne6t [(Ready a) Ok] (Ok (Succeeded a)))
+    (#p6gk [(Ready a) Fail]
+      (if #yl6c (>= a p.max_attempts)
+        (Ok #tmtb (GaveUp a))
+        (Ok #ha8c (Waiting a (backoff p a)))))
+    (#bgqv [(Waiting a _) TimerFired] (Ok (Ready (+ a 1))))
+    (#jfxa _ (Err "bad event {event} in state {state.case}"))))
+
+(fn #vfjr run ((p Policy) (events (List Event))) (Result State Str)
+  (intent "Start at Ready(1) and apply events, stopping at the first error")
+  (var #orvi state (Ready 1))
+  (for #wh4a (e events)
+    (set #wzyx state (try (step p state e))))
+  (Ok #bh2p state))
+
+(example #zzev "succeeds on the third try"
+  (given #lzkl p (Policy :max_attempts 3 :base_ms 100 :cap_ms 1000))
+  (expect #u2j9 (== (run p [Fail TimerFired Fail TimerFired Ok]) (Ok (Succeeded 3)))))
+
+(example #ghrg "Ok while waiting is an error"
+  (given #y9hv p (Policy :max_attempts 3 :base_ms 100 :cap_ms 1000))
+  (expect #ovox (== (run p [Fail Ok]) (Err "bad event Ok in state Waiting"))))

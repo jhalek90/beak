@@ -1,0 +1,101 @@
+module plan #nmmh
+intent "Diff desired bin quantities against current ones and emit a plan"
+needs none
+
+enum Action #mf8f
+  case Create key Str qty Int min 0
+  case Update key Str from Int min 0 to Int min 0
+  case Delete key Str
+end
+
+fn plan_fits #ivcs
+  intent "Contract helper: at most one action per key"
+  param actions List Action
+  param desired Map Str Int
+  param current Map Str Int
+  returns Bool
+  effects none
+  let nd = call len desired #zncp
+  let nc = call len current #s4yb
+  let room = nd + nc #mp6x
+  let n = call len actions #ovkw
+  return n <= room #qqy7
+end
+
+fn plan #xef4
+  intent "Create, update or delete so current becomes desired, sorted by key"
+  param desired Map Str Int min 0
+  param current Map Str Int min 0
+  returns List Action
+  effects none
+  ens call plan_fits result desired current #omkh
+  var out = list #rrtn
+  let dkeys = call keys desired #c9zw
+  for k in dkeys #rv7h
+    let wq = call get desired k #mkl5
+    let cq = call get current k #wtzu
+    match wq cq #wkm1
+      case Some q | None #gbf2
+        let a = Create k q #hfv4
+        let one = list a #yyrc
+        set out = out + one #tywt
+      case Some q | Some old #tira
+        if q != old #gqzm
+          let a = Update k old q #u9ur
+          let one = list a #oqko
+          set out = out + one #n28l
+        end
+      case _ #t85m
+    end
+  end
+  let ckeys = call keys current #nwu1
+  for k in ckeys #wvvo
+    let kept = call contains dkeys k #afk7
+    if not kept #rgc0
+      let a = Delete k #fwqs
+      let one = list a #x93y
+      set out = out + one #per6
+    end
+  end
+  return call sort_by out .key #lcqw
+end
+
+fn counts #ydkg
+  intent "One-line summary of a plan"
+  param actions List Action
+  returns Str
+  effects none
+  var c = 0 #vgjg
+  var u = 0 #uuhj
+  var d = 0 #vbbk
+  for a in actions #osg2
+    if a is Create #byzl
+      set c = c + 1 #mov0
+    elif a is Update
+      set u = u + 1 #h32d
+    else
+      set d = d + 1 #uw0h
+    end
+  end
+  return "create={c} update={u} delete={d}" #so7w
+end
+
+example "create, update and delete" #nyi7
+  given desired = dict "A1" 5 "B2" 3 "C3" 0 #k74q
+  given current = dict "B2" 3 "C3" 2 "D4" 1 #it7s
+  given a1 = Create "A1" 5 #xqns
+  given a2 = Update "C3" 2 0 #a8u1
+  given a3 = Delete "D4" #uvdw
+  given want = list a1 a2 a3 #w0uv
+  let got = call plan desired current #b49z
+  expect got == want #xiq5
+end
+
+example "summary line" #b61c
+  given a1 = Create "A1" 5 #jrq9
+  given a2 = Update "C3" 2 0 #s3vf
+  given a3 = Delete "D4" #nalx
+  given actions = list a1 a2 a3 #hl6s
+  let got = call counts actions #birb
+  expect got == "create=1 update=1 delete=1" #abed
+end

@@ -1,0 +1,56 @@
+module retry { #p3pn
+  intent "Retry with capped exponential backoff, as a pure state machine"
+  needs none
+}
+
+type Policy { max_attempts: Int{>=1}, base_ms: Int{>=1}, cap_ms: Int{>=1} } #pfao
+
+enum State { #paz2
+  Ready(attempt: Int),
+  Waiting(attempt: Int, delay_ms: Int),
+  Succeeded(attempts: Int),
+  GaveUp(attempts: Int),
+}
+
+enum Event { Ok, Fail, TimerFired } #e8l0
+
+fn backoff(p: Policy, attempt: Int{>=1}) -> Int{>=0} { #js40
+  intent "Delay before the next try: base doubled per attempt, capped"
+  ens result <= p.cap_ms #rzqj
+  min(p.cap_ms, p.base_ms * pow(2, attempt - 1)) #xj49
+}
+
+fn step(p: Policy, state: State, event: Event) -> Result<State, Str> { #qexg
+  intent "One transition; an unexpected event is an error"
+  match state, event { #o725
+    Ready(a), Ok -> Ok(Succeeded(a)) #ne6t
+    Ready(a), Fail -> { #p6gk
+      if a >= p.max_attempts { #yl6c
+        Ok(GaveUp(a)) #tmtb
+      } else {
+        Ok(Waiting(a, backoff(p, a))) #ha8c
+      }
+    }
+    Waiting(a, _), TimerFired -> Ok(Ready(a + 1)) #bgqv
+    _ -> Err("bad event {event} in state {state.case}") #jfxa
+  }
+}
+
+fn run(p: Policy, events: List<Event>) -> Result<State, Str> { #vfjr
+  intent "Start at Ready(1) and apply events, stopping at the first error"
+  var state = Ready(1) #orvi
+  for e in events { #wh4a
+    state = step(p, state, e)? #wzyx
+  }
+  Ok(state) #bh2p
+}
+
+example "succeeds on the third try" { #zzev
+  given p = Policy{max_attempts: 3, base_ms: 100, cap_ms: 1000} #lzkl
+  expect run(p, [Fail, TimerFired, Fail, TimerFired, Ok]) == Ok(Succeeded(3)) #u2j9
+}
+
+example "Ok while waiting is an error" { #ghrg
+  given p = Policy{max_attempts: 3, base_ms: 100, cap_ms: 1000} #y9hv
+  expect run(p, [Fail, Ok]) == Err("bad event Ok in state Waiting") #ovox
+}

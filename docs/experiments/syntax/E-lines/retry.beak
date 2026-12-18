@@ -1,0 +1,95 @@
+module retry #p3pn
+intent "Retry with capped exponential backoff, as a pure state machine"
+needs none
+
+record Policy #pfao
+  field max_attempts Int min 1
+  field base_ms Int min 1
+  field cap_ms Int min 1
+end
+
+enum State #paz2
+  case Ready attempt Int
+  case Waiting attempt Int delay_ms Int
+  case Succeeded attempts Int
+  case GaveUp attempts Int
+end
+
+enum Event #e8l0
+  case Ok
+  case Fail
+  case TimerFired
+end
+
+fn backoff #js40
+  intent "Delay before the next try: base doubled per attempt, capped"
+  param p Policy
+  param attempt Int min 1
+  returns Int min 0
+  effects none
+  ens result <= p.cap_ms #rzqj
+  let e = attempt - 1 #xj49
+  let f = call pow 2 e #qexg
+  let raw = p.base_ms * f #o725
+  return call min p.cap_ms raw #ne6t
+end
+
+fn step #p6gk
+  intent "One transition; an unexpected event is an error"
+  param p Policy
+  param state State
+  param event Event
+  returns Result State Str
+  effects none
+  match state event #yl6c
+    case Ready a | Ok #tmtb
+      let s = Succeeded a #ha8c
+      return Ok s #bgqv
+    case Ready a | Fail #jfxa
+      if a >= p.max_attempts #vfjr
+        let g = GaveUp a #orvi
+        return Ok g #wh4a
+      else
+        let d = call backoff p a #wzyx
+        let w = Waiting a d #bh2p
+        return Ok w #zzev
+      end
+    case Waiting a _ | TimerFired #lzkl
+      let n = a + 1 #u2j9
+      let r = Ready n #ghrg
+      return Ok r #y9hv
+    case _ #ovox
+      let name = case_of state #g0zy
+      return Err "bad event {event} in state {name}" #vj3s
+  end
+end
+
+fn run #z1u5
+  intent "Start at Ready(1) and apply events, stopping at the first error"
+  param p Policy
+  param events List Event
+  returns Result State Str
+  effects none
+  var state = Ready 1 #xkkl
+  for e in events #xm8p
+    set state = try call step p state e #i4yd
+  end
+  return Ok state #mdpv
+end
+
+example "succeeds on the third try" #hzyr
+  given p = new Policy max_attempts 3 base_ms 100 cap_ms 1000 #ed4g
+  given evs = list Fail TimerFired Fail TimerFired Ok #f8rf
+  given s = Succeeded 3 #ndh3
+  given want = Ok s #nu6j
+  let got = call run p evs #z799
+  expect got == want #fqm2
+end
+
+example "Ok while waiting is an error" #tzco
+  given p = new Policy max_attempts 3 base_ms 100 cap_ms 1000 #q5j5
+  given evs = list Fail Ok #qh9e
+  given want = Err "bad event Ok in state Waiting" #s3k6
+  let got = call run p evs #hnan
+  expect got == want #qmly
+end

@@ -1,0 +1,51 @@
+module ingest { #zve9
+  intent "Accept sensor readings as JSON and store each key once"
+  needs http, db.read, db.write
+}
+
+type Reading { key: Str{len 1..64}, sensor: Str{len>=1}, value: Float, at: Int{>=0} } #risy
+
+type Tally { written: Int{>=0}, skipped: Int{>=0} } #qbdl
+
+fn store_all(rows: List<Reading>) -> Result<Tally, Str> !{db.read, db.write} { #shtm
+  intent "Insert readings whose key is new; count the rest as skipped"
+  ens result.written + result.skipped == len(rows) #d0g5
+  var t = Tally{written: 0, skipped: 0} #znhm
+  for r in rows { #v0iw
+    if db.has("readings", r.key)? { #o8kk
+      t = Tally{written: t.written, skipped: t.skipped + 1} #d2k7
+    } else {
+      db.insert("readings", r.key, r)? #zq01
+      t = Tally{written: t.written + 1, skipped: t.skipped} #d11w
+    }
+  }
+  Ok(t) #rma5
+}
+
+fn handle(request: Request) -> Response !{http, db.read, db.write} { #fa51
+  intent "POST a JSON array of readings; reply with written and skipped counts"
+  if request.method != "POST" { #sttg
+    return http.reply(405, {"error": "method not allowed"}) #fcki
+  }
+  match json.decode<List<Reading>>(request.body) { #gtio
+    Err(msg) -> http.reply(400, {"error": msg}) #i5q0
+    Ok(rows) -> { #skrr
+      match store_all(rows) { #snag
+        Ok(t) -> http.reply(200, t) #i1jm
+        Err(msg) -> http.reply(500, {"error": msg}) #nqbx
+      }
+    }
+  }
+}
+
+example "new keys are written" { #khmb
+  given db = memdb({"readings": []}) #ylof
+  given body = "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},{\"key\":\"k2\",\"sensor\":\"s1\",\"value\":2.0,\"at\":20}]" #inwg
+  expect handle(Request{method: "POST", body}) == http.reply(200, Tally{written: 2, skipped: 0}) #d0t0
+}
+
+example "known keys are skipped" { #xyca
+  given db = memdb({"readings": ["k1"]}) #moxd
+  given body = "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},{\"key\":\"k3\",\"sensor\":\"s2\",\"value\":0.5,\"at\":30}]" #pk3h
+  expect handle(Request{method: "POST", body}) == http.reply(200, Tally{written: 1, skipped: 1}) #vn5n
+}
