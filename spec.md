@@ -800,9 +800,12 @@ behavior described here until the owner decides; details in [docs/effects.md](do
     does not allow them (a lambda that reads the database passed to a parameter typed
     `Fn(Str)->Bool`) is reported as `E301` without a fix, since either side may be wrong. A new
     code would separate it from "the body uses an undeclared effect". Proposed: keep `E301`.
-32. **A lambda's effects count where it is written**, whether or not it is ever called (a lambda
-    stored in a `let` and never called still makes its function declare the effect). This keeps
-    the rule local and simple. Proposed: keep.
+32. **A lambda's effects count where it is written**, whether or not it is ever called, as
+    section 8 says ("may only use effects its enclosing function declares"). So a function that
+    only builds and returns an effectful lambda must declare the effect itself and in its `Fn`
+    return type (`fn mk()->Fn(Int)->Int!{clock}` with `!{clock}`), and a lambda stored in a `let`
+    and never called still counts. Proposed: keep (local and simple); relaxing it for lambdas that
+    flow into a `Fn` type carrying their effects is possible later.
 33. **The E301 fix never widens `needs`.** When the missing effect is outside the module's
     `needs`, the fix still edits the signature, the message says the needs line forbids it, and
     the fixed file reports `E302`. Widening a cap should be a decision, not a mechanical fix.
@@ -826,3 +829,6 @@ behavior described here until the owner decides; details in [docs/effects.md](do
 39. **Fakes without a constructor.** `env`, `log`, `http` and `task` have default fakes (spec 10.4)
     but no prelude function to replace them, so `given env=...` can only be a type error today.
     Proposed: add `fake_env(Map<Str,Str>)` with M3 if examples need it.
+40. **Returning a `Task`.** A function may return the `Task<T>` it spawned; since it waits for its
+    tasks before it returns (D10), the task has finished and `wait` on it gives the value at once.
+    The checker allows it. Proposed: keep.
