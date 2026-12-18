@@ -17,7 +17,7 @@ fn _lit()->Float
 fn _dec(a:Dec,b:Dec)->Dec
   a/b
 
-fn _join(a:Str,b:Str)->Str
+fn _join(a:Str,b:Int)->Str
   a+b
 
 fn _neg(s:Str)->Str

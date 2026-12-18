@@ -127,7 +127,7 @@ and `{` `}` as `{{` `}}`. Everything else is written as is (UTF-8).
   stable ascending; `sort_by(xs,f)` is stable by `f`'s key; `distinct` keeps the first of equal
   elements in order; `count(xs,x)` counts elements `==x`; `fold(xs,init,f)` goes left to right;
   `any`/`all` stop at the first deciding element; `find` gives the first match; `flat_map`
-  concatenates in order; `+` concatenates.
+  concatenates in order; `+` concatenates (lists and `Str`).
 - Maps are kept sorted by key (spec.md 7.4); every walk (`for k,v in m`, `keys`, `values`,
   `entries`, text, JSON) is in ascending key order. Keys order as section 2 (numbers), strings
   ordinal, `false<true`, payload-free enum cases by declaration. `put` adds or replaces,
@@ -254,7 +254,8 @@ without drawing (open item 42).
   backreferences and lookaround (RE2 rejects these anyway).
 
 A pattern outside the dialect, or one that does not compile, never matches: `matches` gives
-`false` (open item 44 proposes a check error). Emitters must use ASCII-only classes (Python:
+`false`. When the pattern is a string literal this is the check error `E223` (D11); only a
+computed pattern reaches the runtime rule. Emitters must use ASCII-only classes (Python:
 `re.ASCII` with `fullmatch`; .NET: `RegexOptions.ECMAScript` or explicit classes; Go: `regexp`
 as is).
 

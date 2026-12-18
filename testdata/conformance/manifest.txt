@@ -95,6 +95,10 @@ spec_shrink_record.beak|spec|sum stays small|E603 E601|p=Pt{x:5,y:0}
 spec_shrink_str.beak|spec|short strings|E603 E601|s="aa"
 spec_trap.beak|spec|inverse is defined|E603 E612|n=0
 str_at_slice.beak|example|positions|pass
+str_concat.beak|example|concatenation|pass
+str_concat.beak|example|empty operands|pass
+str_concat.beak|example|unicode code points|pass
+str_concat.beak|example|list plus is still concatenation|pass
 str_functions.beak|example|functions|pass
 str_interp.beak|example|interpolation|pass
 str_len.beak|example|lengths|pass

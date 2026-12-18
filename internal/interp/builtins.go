@@ -629,29 +629,8 @@ func compileRe(pat string) *regexp.Regexp {
 	return re
 }
 
-// reDialectOK rejects the RE2 features that not every target regex engine has in the same form:
-// flags and named groups ((?...) other than (?:), Unicode classes (\p \P), \Q...\E, \C, \A, \z,
-// and POSIX classes ([[:alpha:]]).
-func reDialectOK(pat string) bool {
-	for i := 0; i < len(pat); i++ {
-		switch pat[i] {
-		case '\\':
-			if i+1 < len(pat) && strings.ContainsRune("pPQECAz", rune(pat[i+1])) {
-				return false
-			}
-			i++
-		case '(':
-			if i+1 < len(pat) && pat[i+1] == '?' && !(i+2 < len(pat) && pat[i+2] == ':') {
-				return false
-			}
-		case '[':
-			if strings.HasPrefix(pat[i:], "[[:") || strings.HasPrefix(pat[i:], "[^[:") {
-				return false
-			}
-		}
-	}
-	return true
-}
+// reDialectOK reports whether pat is in the portable dialect (types.ReDialectOK).
+func reDialectOK(pat string) bool { return types.ReDialectOK(pat) }
 
 // twoTo63 is 2^63, the first Float above the Int range.
 var twoTo63 = math.Ldexp(1, 63)

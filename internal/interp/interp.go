@@ -996,6 +996,10 @@ func (in *Interp) binop(op string, a, b Value, n ast.Node, e *env) Value {
 		case "*":
 			return in.decCheck(Dec{Unscaled: new(big.Int).Mul(x.Unscaled, y.Unscaled), Scale: x.Scale + y.Scale}, n, e)
 		}
+	case string:
+		if op == "+" {
+			return x + b.(string)
+		}
 	case *List:
 		if op == "+" {
 			y := b.(*List)

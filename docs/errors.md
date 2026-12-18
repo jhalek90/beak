@@ -36,6 +36,7 @@ the exit code. Ranges and the JSON form: spec.md section 13.
 | [E219](#e219) | no generator for a spec parameter | M2a |
 | [E220](#e220) | missing intent | M2a |
 | [E221](#e221) | break or continue outside a loop | M2a |
+| [E223](#e223) | regex literal outside the portable dialect | D11 |
 | [E301](#e301) | effect used but not declared | M2b |
 | [E302](#e302) | effect outside the module's needs | M2b |
 | [E303](#e303) | unknown effect | M2b |
@@ -278,7 +279,7 @@ fn total(orders:List<Order>)->Int
 
 **type mismatch** (checked from M2a)
 
-A value has a different type than the place it goes to: an argument, a field, a return value, a branch of if or match, an operand. Beak has no implicit conversions; for numbers the fix wraps the value in float(...), int(...), dec(...), big(...) or str(...), or respells a literal (3 -> 3.0). The parser also reports E202 for an 'if' used as a value without 'else'.
+A value has a different type than the place it goes to: an argument, a field, a return value, a branch of if or match, an operand. `+` joins two Str or two lists, never a Str and another type. Beak has no implicit conversions; for numbers the fix wraps the value in float(...), int(...), dec(...), big(...) or str(...), or respells a literal (3 -> 3.0). The parser also reports E202 for an 'if' used as a value without 'else'.
 
 Wrong:
 
@@ -680,6 +681,28 @@ Right:
 ```
 fn f()
   return
+```
+
+### E223
+
+**regex literal outside the portable dialect** (checked from D11)
+
+A regex written as a string literal (in matches(s,"...") or a re refinement) must use the portable dialect that every target regex engine agrees on: literals, classes, \d \w \s (ASCII only), groups (...) and (?:...), alternation and greedy quantifiers. Flags, named groups, \p{..} classes, \Q..\E, \A, \z, POSIX classes, backreferences and lookaround are errors, as is a pattern that does not compile. A pattern that is not a literal is checked when it runs and never matches.
+
+Wrong:
+
+```
+fn f(s:Str)->Bool
+  intent "Case-insensitive check"
+  matches(s,"(?i)abc")
+```
+
+Right:
+
+```
+fn f(s:Str)->Bool
+  intent "Check for abc in either case"
+  matches(s,"[aA][bB][cC]")
 ```
 
 ## E3xx: effects
