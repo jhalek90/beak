@@ -71,23 +71,24 @@ func TestFreshIDs(t *testing.T) {
 	s := fresh(t, base)
 	want := `beak-ids 1
 sum ` + Sum(base) + `
-next h
+next i
 1 0 module ` + Fingerprint("module shop") + ` shop
-2 1 type ` + Fingerprint("type Item") + ` Item
-3 1.0 field ` + Fingerprint("name:Str") + ` name
-4 1.1 field ` + Fingerprint("qty:Int") + ` qty
-5 2 fn ` + Fingerprint("fn total(items:List<Item>)->Int") + ` total
-6 2.0 intent ` + Fingerprint(`intent "Sum quantities"`) + `
-7 2.1 let ` + Fingerprint("let qs=items|>map(.qty)") + ` qs
-8 2.2 expr ` + Fingerprint("sum(qs)") + `
-9 3 fn ` + Fingerprint("fn count(items:List<Item>)->Int") + ` count
-a 3.0 intent ` + Fingerprint(`intent "Count items"`) + `
-b 3.1 expr ` + Fingerprint("len(items)") + `
-c 4 example ` + Fingerprint(`example "two items"`) + `
-d 4.0 given ` + Fingerprint("given xs=Item[name,qty]") + ` xs
-e 4.0.0 row ` + Fingerprint(`"a",1`) + `
-f 4.0.1 row ` + Fingerprint(`"b",2`) + `
-g 4.1 expect ` + Fingerprint("expect total(xs)==3") + `
+2 0.0 intent ` + Fingerprint(`intent "Synthetic module for sync tests"`) + `
+3 1 type ` + Fingerprint("type Item") + ` Item
+4 1.0 field ` + Fingerprint("name:Str") + ` name
+5 1.1 field ` + Fingerprint("qty:Int") + ` qty
+6 2 fn ` + Fingerprint("fn total(items:List<Item>)->Int") + ` total
+7 2.0 intent ` + Fingerprint(`intent "Sum quantities"`) + `
+8 2.1 let ` + Fingerprint("let qs=items|>map(.qty)") + ` qs
+9 2.2 expr ` + Fingerprint("sum(qs)") + `
+a 3 fn ` + Fingerprint("fn count(items:List<Item>)->Int") + ` count
+b 3.0 intent ` + Fingerprint(`intent "Count items"`) + `
+c 3.1 expr ` + Fingerprint("len(items)") + `
+d 4 example ` + Fingerprint(`example "two items"`) + `
+e 4.0 given ` + Fingerprint("given xs=Item[name,qty]") + ` xs
+f 4.0.0 row ` + Fingerprint(`"a",1`) + `
+g 4.0.1 row ` + Fingerprint(`"b",2`) + `
+h 4.1 expect ` + Fingerprint("expect total(xs)==3") + `
 `
 	if got := s.Text(); got != want {
 		t.Errorf("sidecar:\n%s\nwant:\n%s", got, want)
@@ -127,11 +128,11 @@ func TestSyncAddNode(t *testing.T) {
 			t.Errorf("%s: id %s became %s", line, before[line], after[line])
 		}
 	}
-	if after["let n=len(items)"] != "h" || len(rep.New) != 1 || len(rep.Lost) != 0 {
+	if after["let n=len(items)"] != "i" || len(rep.New) != 1 || len(rep.Lost) != 0 {
 		t.Errorf("new node: id %q, report %+v", after["let n=len(items)"], rep)
 	}
-	if s.Next != 18 {
-		t.Errorf("next is %d, want 18", s.Next)
+	if s.Next != 19 {
+		t.Errorf("next is %d, want 19", s.Next)
 	}
 }
 
@@ -153,7 +154,7 @@ func TestSyncRemoveNode(t *testing.T) {
 	// removing then adding never reuses the lost id
 	again := strings.Replace(edited, "  sum(items|>map(.qty))\n", "  let ws=items\n  sum(items|>map(.qty))\n", 1)
 	after2, rep2, _ := sync(t, s, again)
-	if id := after2["let ws=items"]; lost[id] || id != "h" {
+	if id := after2["let ws=items"]; lost[id] || id != "i" {
 		t.Errorf("new node got id %q (lost: %v), report %+v", id, lost, rep2)
 	}
 }
@@ -210,7 +211,7 @@ func TestSyncInsertAndEdit(t *testing.T) {
 	if after["sum(qs)+z"] != before["sum(qs)"] {
 		t.Errorf("edited statement: %+v", rep)
 	}
-	if after["let z=0"] != "h" {
+	if after["let z=0"] != "i" {
 		t.Errorf("new statement got %q", after["let z=0"])
 	}
 }
@@ -236,9 +237,9 @@ func TestParseErrors(t *testing.T) {
 	cases := map[string]string{
 		"version":     strings.Replace(good, "beak-ids 1", "beak-ids 2", 1),
 		"sum":         strings.Replace(good, "sum ", "sum x", 1),
-		"next":        strings.Replace(good, "next h", "next 0", 1),
-		"id >= next":  strings.Replace(good, "next h", "next 5", 1),
-		"duplicate":   strings.Replace(good, "\n4 1.1", "\n3 1.1", 1),
+		"next":        strings.Replace(good, "next i", "next 0", 1),
+		"id >= next":  strings.Replace(good, "next i", "next 5", 1),
+		"duplicate":   strings.Replace(good, "\n5 1.1", "\n4 1.1", 1),
 		"bad path":    strings.Replace(good, " 1.1 ", " 1.x ", 1),
 		"orphan path": strings.Replace(good, " 1.1 ", " 9.1 ", 1),
 		"kind":        strings.Replace(good, " field ", " widget ", 1),
@@ -263,7 +264,7 @@ func TestEditView(t *testing.T) {
 	if lines[0] != "-- src/shop.beak sum "+s.Sum {
 		t.Errorf("header %q", lines[0])
 	}
-	for _, want := range []string{"module shop #1", "  intent \"Synthetic module for sync tests\"", "  intent \"Sum quantities\" #6", "  let qs=items|>map(.qty) #7", "    \"b\",2 #f"} {
+	for _, want := range []string{"module shop #1", "  intent \"Synthetic module for sync tests\" #2", "  intent \"Sum quantities\" #7", "  let qs=items|>map(.qty) #8", "    \"b\",2 #g"} {
 		if !strings.Contains(v, want+"\n") {
 			t.Errorf("edit view lacks %q:\n%s", want, v)
 		}
@@ -279,8 +280,8 @@ func TestEditView(t *testing.T) {
 	if strings.Join(plain, "\n") != r.Text {
 		t.Error("edit view minus ids is not the canonical text")
 	}
-	one, ok := NodeView("src/shop.beak", s.Sum, r, nodes, "9")
-	if !ok || !strings.HasSuffix(one, "fn count(items:List<Item>)->Int #9\n  intent \"Count items\" #a\n  len(items) #b\n") {
+	one, ok := NodeView("src/shop.beak", s.Sum, r, nodes, "a")
+	if !ok || !strings.HasSuffix(one, "fn count(items:List<Item>)->Int #a\n  intent \"Count items\" #b\n  len(items) #c\n") {
 		t.Errorf("node view:\n%s", one)
 	}
 	if _, ok := NodeView("src/shop.beak", s.Sum, r, nodes, "zz"); ok {
@@ -293,7 +294,7 @@ func TestEditViewRawBlock(t *testing.T) {
 	nodes, r := build(t, src)
 	s, _ := Reconcile(nil, nodes, Sum(r.Text))
 	v := EditView("m.beak", s.Sum, r, nodes)
-	if !strings.Contains(v, "  given body=r\"\"\"\n    a\n    \"\"\" #3\n") {
+	if !strings.Contains(v, "  given body=r\"\"\"\n    a\n    \"\"\" #4\n") {
 		t.Errorf("id inside the raw string:\n%s", v)
 	}
 }
@@ -421,12 +422,12 @@ func TestInlineNodes(t *testing.T) {
 			t.Errorf("#%s %s: inline is %v", n.ID, n.Kind, n.Inline)
 		}
 	}
-	want := "1 0 module|2 1 enum|3 1.0 case|4 1.1 case|5 1.2 case|6 2 fn|7 2.0 intent|8 2.1 let|9 2.1.0 arm|a 2.1.1 arm|b 2.1.2 arm|c 2.2 expr"
+	want := "1 0 module|2 0.0 intent|3 1 enum|4 1.0 case|5 1.1 case|6 1.2 case|7 2 fn|8 2.0 intent|9 2.1 let|a 2.1.0 arm|b 2.1.1 arm|c 2.1.2 arm|d 2.2 expr"
 	if strings.Join(got, "|") != want {
 		t.Errorf("nodes:\n%s\nwant\n%s", strings.Join(got, "|"), want)
 	}
 	// an inline node's fingerprint is that of its own text as it stands in the block form
-	for _, c := range []struct{ id, text string }{{"3", "|Red"}, {"5", "|Blue"}, {"9", "Red->1"}, {"b", "Blue->3"}} {
+	for _, c := range []struct{ id, text string }{{"4", "|Red"}, {"6", "|Blue"}, {"a", "Red->1"}, {"c", "Blue->3"}} {
 		for _, n := range nodes {
 			if n.ID == c.id && n.FP != Fingerprint(c.text) {
 				t.Errorf("#%s: fingerprint %s, want that of %q", c.id, n.FP, c.text)
@@ -434,13 +435,13 @@ func TestInlineNodes(t *testing.T) {
 		}
 	}
 	v := EditView("src/paint.beak", s.Sum, r, nodes)
-	for _, line := range []string{"enum Color=Red|Green|Blue #2 #3 #4 #5\n", "  let n=match c|Red->1|Green->2|Blue->3 #8 #9 #a #b\n"} {
+	for _, line := range []string{"enum Color=Red|Green|Blue #3 #4 #5 #6\n", "  let n=match c|Red->1|Green->2|Blue->3 #9 #a #b #c\n"} {
 		if !strings.Contains(v, line) {
 			t.Errorf("edit view lacks %q:\n%s", line, v)
 		}
 	}
-	one, ok := NodeView("src/paint.beak", s.Sum, r, nodes, "a")
-	if !ok || !strings.HasSuffix(one, "  let n=match c|Red->1|Green->2|Blue->3 #8 #9 #a #b\n") {
+	one, ok := NodeView("src/paint.beak", s.Sum, r, nodes, "b")
+	if !ok || !strings.HasSuffix(one, "  let n=match c|Red->1|Green->2|Blue->3 #9 #a #b #c\n") {
 		t.Errorf("node view of an arm:\n%s", one)
 	}
 }
@@ -478,5 +479,25 @@ func TestSyncIntent(t *testing.T) {
 	after, rep, _ := sync(t, old, edited)
 	if id := before[`intent "Sum quantities"`]; id == "" || after[`intent "Add up the quantities"`] != id || len(rep.New) != 0 || len(rep.Lost) != 0 {
 		t.Errorf("reworded intent: before %v after %v report %+v", before, after, rep)
+	}
+}
+
+// TestModuleLines: the module's intent and needs lines have ids of their own, as children of the
+// module, and keep them when reworded by hand.
+func TestModuleLines(t *testing.T) {
+	src := strings.Replace(base, "  intent \"Synthetic module for sync tests\"\n", "  intent \"Synthetic module for sync tests\"\n  needs db\n", 1)
+	nodes, r := build(t, src)
+	old, _ := Reconcile(nil, nodes, Sum(r.Text))
+	var got []string
+	for _, n := range nodes[:4] {
+		got = append(got, n.ID+" "+n.PathString()+" "+n.Kind)
+	}
+	if strings.Join(got, "|") != "1 0 module|2 0.0 intent|3 0.1 needs|4 1 type" {
+		t.Errorf("nodes: %s", strings.Join(got, "|"))
+	}
+	edited := strings.Replace(strings.Replace(src, "needs db", "needs db,clock", 1), "Synthetic module", "A synthetic module", 1)
+	after, rep, _ := sync(t, old, edited)
+	if after["needs db,clock"] != "3" || after[`intent "A synthetic module for sync tests"`] != "2" || len(rep.New) != 0 || len(rep.Lost) != 0 {
+		t.Errorf("reworded module lines: %v %+v", after, rep)
 	}
 }

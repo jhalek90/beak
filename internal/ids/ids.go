@@ -133,7 +133,15 @@ func (c *collector) node(n ast.Node, kind, name string, children func()) {
 func (c *collector) file(f *ast.File) {
 	c.count = []int{0}
 	if f.Module != nil {
-		c.node(f.Module, "module", f.Module.Name, nil)
+		m := f.Module
+		c.node(m, "module", m.Name, func() {
+			if m.Intent != nil {
+				c.node(m.Intent, "intent", "", nil)
+			}
+			if m.Needs != nil {
+				c.node(m.Needs, "needs", "", nil)
+			}
+		})
 	}
 	for _, u := range f.Uses {
 		c.node(u, "use", u.Name, nil)
