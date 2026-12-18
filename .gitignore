@@ -11,8 +11,9 @@ coverage.txt
 vendor/
 go.work
 
-# Beak local cache (dist/ is committed on purpose)
-.beak/
+# Beak local cache (dist/ and the .beak/ids/ sidecar are committed on purpose)
+**/.beak/*
+!**/.beak/ids/
 
 # Editors
 .vscode/
