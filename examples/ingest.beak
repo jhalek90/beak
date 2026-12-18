@@ -1,0 +1,64 @@
+module ingest
+  intent "Accept sensor readings as JSON, store each key once, refuse readings from the future"
+  needs db,clock
+
+type Reading
+  key:Str{len 1..64}
+  sensor:Str{len>=1}
+  value:Float
+  at:Int{>=0}
+
+type Tally
+  written:Int{>=0}
+  skipped:Int{>=0}
+  rejected:Int{>=0}
+
+fn store_all(rows:List<Reading>,now:Int{>=0})->Result<Tally,Str>!{db.read,db.write}
+  intent "Insert new keys, skip known keys, reject readings stamped after now"
+  -- on Ok, result is the Tally; on Err the contract does not apply
+  ens result.written+result.skipped+result.rejected==len(rows)
+  var written=0
+  var skipped=0
+  var rejected=0
+  for r in rows
+    if r.at>now
+      rejected=rejected+1
+    else if db.has("readings",r.key)?
+      skipped=skipped+1
+    else
+      db.insert("readings",r.key,r)?
+      written=written+1
+  Ok(Tally{written,skipped,rejected})
+
+fn handle(request:Request)->Response!{db.read,db.write,clock}
+  intent "POST a JSON array of readings; reply with the tally as JSON"
+  if request.method!="POST"
+    return http.reply(405,{"error":"method not allowed"})
+  let parsed:Result<List<Reading>,Str> =json.decode(request.body)
+  match parsed
+    Err(msg)->http.reply(400,{"error":msg})
+    Ok(rows)->
+      match store_all(rows,clock.now())
+        Ok(t)->http.reply(200,t)
+        Err(msg)->http.reply(500,{"error":msg})
+
+example "new keys are written, known keys skipped"
+  given db=memdb({"readings":["k1"]})
+  given clock=fixed_clock(100)
+  given body=r"""
+    [{"key":"k1","sensor":"s1","value":1.5,"at":10},
+     {"key":"k2","sensor":"s1","value":2.0,"at":20},
+     {"key":"k3","sensor":"s2","value":0.5,"at":30}]
+    """
+  expect handle(Request{method:"POST",body})==http.reply(200,Tally{written:2,skipped:1,rejected:0})
+
+example "readings from the future are rejected"
+  given db=memdb({"readings":[]})
+  given clock=fixed_clock(100)
+  given body=r"""[{"key":"k9","sensor":"s1","value":3.0,"at":500}]"""
+  expect handle(Request{method:"POST",body})==http.reply(200,Tally{written:0,skipped:0,rejected:1})
+
+example "wrong method and bad JSON"
+  given db=memdb({"readings":[]})
+  expect handle(Request{method:"GET",body:""}).status==405
+  expect handle(Request{method:"POST",body:r"[{"}).status==400

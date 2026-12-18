@@ -1,6 +1,6 @@
 # CLAUDE.md: rules for agents working on Beak
 
-Beak is an agent-first language whose toolchain compiles `.beak` to Go, Python and C#. See `spec.md`. Status: spec draft, no code yet.
+Beak is an agent-first language whose toolchain compiles `.beak` to Go, Python and C#. See `spec.md` (v0.2). Status: spec and grammar, no toolchain code yet.
 
 ## Public-repo rule (most important)
 
@@ -19,7 +19,15 @@ Mentioning Corvid (the public dashboard this is built with) is fine.
 
 - License: Apache-2.0 (`LICENSE`, `NOTICE`). Do not add code under another license.
 - The toolchain is written in Go (version pinned later).
-- Layout: `spec.md`; `docs/`; `cmd/beak/` (planned); `internal/` (planned); `dist/` (generated per target, COMMITTED, never hand-edited); `tests/`; `beak.toml` and `src/*.beak` in Beak projects; `.beak/` is a local cache and ignored.
+- Layout: `spec.md`; `docs/` (`grammar.md`, `cheatsheet.md`, `decisions.md`, `experiments/`); `examples/` (reference programs in the final syntax); `cmd/beak/` (planned); `internal/` (planned); `dist/` (generated per target, COMMITTED, never hand-edited); `tests/`. In Beak projects: `beak.toml`, `src/*.beak`, `.beak/ids/` (id sidecar, COMMITTED) and `.beak/cache/` (ignored).
+
+## Language conventions
+
+- Source files use the `.beak` extension; one module per file, module name = file name.
+- Syntax A (indentation + English keywords) in the canonical tight format: 2-space indent, one statement per line, no optional spaces (`f(a+1,x:Int)`), 3+ stage pipelines one `|>` per line at +2. Write every `.beak` file in that form; `docs/grammar.md` section 2.7 has the exact rules.
+- No ids in `.beak` text (they live in `.beak/ids/`); no comments except one-line `--` agent notes and `intent "..."` strings.
+- Approved decisions are D1-D9 in `docs/decisions.md`. Never change one silently: add an open item to `spec.md` section 19 and ask the owner on the board.
+- Keep the cheat sheet (`docs/cheatsheet.md`) under about 1.2k tokens and in step with the grammar.
 
 ## Commit hygiene
 
@@ -40,4 +48,6 @@ Legitimate hits (for example this list, or the word "vendor" in a rule) are fine
 
 ## Project notes
 
-- Syntax experiment results are in `docs/experiments/syntax/REPORT.md` (recommends style A, not yet decided by the owner). Its token counts use tiktoken as an offline proxy, installed in a venv outside the repo; never commit a venv or `go.mod` there.
+- Syntax experiment results are in `docs/experiments/syntax/REPORT.md` (style A was then chosen, D4). Experiment tools: `docs/experiments/syntax/tools/README.md`. Token counts use tiktoken 0.14 `o200k_base` as an offline proxy, installed in a venv outside the repo (`<venv-python> docs/experiments/syntax/tools/count_tokens.py FILE...` counts single files); never commit a venv or `go.mod` there. The system Python's tiktoken may be too old for `o200k_base`.
+- `docs/experiments/grammar-check/check_grammar.py` is a TEMPORARY Python checker for `docs/grammar.md` (stdlib only): `python docs/experiments/grammar-check/check_grammar.py examples/*.beak`. Keep it passing when you change the grammar or examples until the Go parser (M1) replaces it.
+- The word "lambda" in grammar docs is the language construct and is a legitimate hit of the banned-word scan.

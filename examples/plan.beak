@@ -1,0 +1,54 @@
+module plan
+  intent "Diff desired bin quantities against current ones and emit a plan"
+  needs none
+
+type Qty=Int{>=0}
+
+enum Action
+  |Create(key:Str,qty:Qty)
+  |Update(key:Str,from:Qty,to:Qty)
+  |Delete(key:Str)
+
+fn plan(desired:Map<Str,Qty>,current:Map<Str,Qty>)->List<Action>
+  intent "Create, update or delete so current becomes desired, sorted by key"
+  ens len(result)<=len(desired)+len(current)
+  -- on a Map, filter and map keep the keys and give back a Map
+  let changes=desired
+    |>filter((k,q)=>get(current,k)!=Some(q))
+    |>map((k,q)=>match get(current,k)|Some(old)->Update(k,old,q)|None->Create(k,q))
+    |>values
+  let removals=current
+    |>keys
+    |>filter(k=>not k in desired)
+    |>map(k=>Delete(k))
+  changes+removals|>sort_by(.key)
+
+fn apply(current:Map<Str,Qty>,actions:List<Action>)->Map<Str,Qty>
+  intent "Replay a plan on a map of quantities"
+  actions|>fold(current,(m,a)=>match a|Create(k,q)->put(m,k,q)|Update(k,_,q)->put(m,k,q)|Delete(k)->remove(m,k))
+
+fn counts(actions:List<Action>)->Str
+  intent "One-line summary of a plan"
+  let c=actions|>filter(a=>a is Create)|>len
+  let u=actions|>filter(a=>a is Update)|>len
+  let d=actions|>filter(a=>a is Delete)|>len
+  "create={c} update={u} delete={d}"
+
+example "create, update and delete"
+  given desired={"A1":5,"B2":3,"C3":0}
+  given current={"B2":3,"C3":2,"D4":1}
+  expect plan(desired,current)==[Create("A1",5),Update("C3",2,0),Delete("D4")]
+  expect counts(plan(desired,current))=="create=1 update=1 delete=1"
+
+example "nothing to do"
+  given same={"A1":1}
+  expect plan(same,same)==[]
+  expect counts([])=="create=0 update=0 delete=0"
+
+spec "applying the plan reaches the desired state"
+  forall desired:Map<Str,Qty>,current:Map<Str,Qty>
+  expect apply(current,plan(desired,current))==desired
+
+spec "a plan never repeats a key"
+  forall desired:Map<Str,Qty>,current:Map<Str,Qty>
+  expect plan(desired,current)|>map(.key)|>distinct|>len==len(plan(desired,current))

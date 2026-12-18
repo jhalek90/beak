@@ -1,0 +1,131 @@
+(* Beak grammar, syntax A, v0.2: the EBNF rules of docs/grammar.md, extracted in order.
+   docs/grammar.md is normative: it holds the lexical prose rules (indentation, continuation,
+   strings, notes, the tight format) and the lookahead notes that this file leaves out. *)
+
+LOWER = ( "a".."z" | "_" ) { "a".."z" | "0".."9" | "_" } ;   (* values, functions, fields, modules, effects *)
+UPPER = "A".."Z" { "a".."z" | "A".."Z" | "0".."9" } ;       (* types and enum cases *)
+
+DIGITS   = digit { [ "_" ] digit } ;                 (* "_" only between digits: 1_000 *)
+HEXDIGS  = hexdigit { [ "_" ] hexdigit } ;
+INT      = DIGITS | "0x" HEXDIGS ;                   (* Int, 64-bit signed *)
+BIG      = INT "n" ;                                 (* Big: 123n, 0xFFn *)
+FLOAT    = DIGITS "." DIGITS [ EXP ] | DIGITS EXP ;  (* Float: 1.5, 1e3, 2.5e-3 *)
+EXP      = ( "e" | "E" ) [ "+" | "-" ] DIGITS ;
+DEC      = DIGITS [ "." DIGITS ] "d" ;               (* Dec: 12.50d, 5d; keeps its scale *)
+
+STRING     = '"' { char | escape | "{{" | "}}" | "{" expr "}" } '"' ;
+escape     = "\" ( '"' | "\" | "n" | "t" | "r" | "0" | "u{" hexdigit { hexdigit } "}" ) ;
+RAW        = 'r"' { any char except '"' and newline } '"' ;
+RAW_BLOCK  = 'r"""' { any char } '"""' ;
+
+NOTE = "--" { any char except newline } ;
+
+file        = module_head { use_line } { top_def } ;
+module_head = "module" LOWER NEWLINE INDENT intent_line [ needs_line ] DEDENT ;
+intent_line = "intent" STRING NEWLINE ;              (* a plain string; interpolation not allowed *)
+needs_line  = "needs" ( "none" | effect { "," effect } ) NEWLINE ;
+effect      = LOWER [ "." LOWER ] ;                  (* db, db.read, http *)
+use_line    = "use" LOWER NEWLINE ;
+top_def     = type_def | enum_def | fn_def | example_def | spec_def ;
+
+type_def    = "type" UPPER [ type_params ] ( "=" type NEWLINE | NEWLINE INDENT field { field } DEDENT ) ;
+field       = LOWER ":" type NEWLINE ;
+enum_def    = "enum" UPPER [ type_params ]
+              ( "=" case { "|" case } NEWLINE
+              | NEWLINE INDENT "|" case NEWLINE { "|" case NEWLINE } DEDENT ) ;
+case        = UPPER [ "(" field_decl { "," field_decl } ")" ] ;
+field_decl  = LOWER ":" type ;
+type_params = "<" UPPER { "," UPPER } ">" ;
+
+type        = base_type [ refinement ] | fn_type | "(" type ")" ;
+base_type   = [ LOWER "." ] UPPER [ "<" type { "," type } ">" ] ;   (* Int, List<T>, orders.Event *)
+fn_type     = "Fn" "(" [ type { "," type } ] ")" "->" type [ effects ] ;
+refinement  = "{" pred { "," pred } "}" ;            (* all predicates must hold *)
+pred        = cmp_op literal
+            | literal ".." literal                   (* inclusive range *)
+            | "len" ( cmp_op INT | INT ".." INT )
+            | "re" ( RAW | STRING ) ;                (* full match; STRING must not interpolate *)
+cmp_op      = "==" | "!=" | "<" | "<=" | ">" | ">=" ;
+literal     = [ "-" ] ( INT | BIG | FLOAT | DEC ) | STRING | RAW | "true" | "false" ;
+effects     = "!{" effect { "," effect } "}" ;
+
+fn_def   = "fn" LOWER [ type_params ] "(" [ param { "," param } ] ")" [ "->" type ] [ effects ]
+           NEWLINE INDENT [ intent_line ] { "req" expr NEWLINE } { "ens" expr NEWLINE }
+           stmt { stmt } DEDENT ;
+param    = LOWER ":" type ;
+
+stmt        = let_stmt | var_stmt | assign_or_expr | if_stmt | for_stmt | while_stmt
+            | match_stmt | select_stmt | "break" NEWLINE | "continue" NEWLINE
+            | "return" [ expr_line ] NEWLINE ;
+let_stmt    = "let" binder [ ":" type ] "=" expr_line NEWLINE ;
+var_stmt    = "var" LOWER [ ":" type ] "=" expr_line NEWLINE ;
+binder      = LOWER | WILD ;                         (* let _=f(x) discards a value on purpose *)
+assign_or_expr = expr_line [ "=" expr_line ] NEWLINE ;  (* if "=" follows, the left side must be a LOWER name *)
+if_stmt     = "if" expr block { "else" "if" expr block } [ "else" block ] ;
+for_stmt    = "for" binder [ "," binder ] "in" expr block ;
+while_stmt  = "while" expr block ;
+block       = NEWLINE INDENT stmt { stmt } DEDENT ;
+expr_line   = expr | block_if | block_match ;
+
+block_if    = "if" expr block { "else" "if" expr block } "else" block ;  (* as a value, else is required *)
+inline_if   = "if" expr "then" expr "else" expr ;
+
+match_stmt  = block_match ;
+block_match = "match" expr { "," expr } NEWLINE INDENT arm { arm } DEDENT ;
+arm         = patterns [ "if" expr ] "->" ( expr_line NEWLINE | block ) ;
+inline_match = "match" expr { "," expr } "|" inline_arm { "|" inline_arm } ;
+inline_arm  = patterns [ "if" expr ] "->" expr ;
+
+patterns    = pattern { "," pattern } ;              (* one pattern per scrutinee *)
+pattern     = WILD | LOWER | literal | case_pat ;
+case_pat    = [ UPPER "." ] UPPER [ "(" pattern { "," pattern } ")" ] ;
+
+expr        = lambda | inline_if | inline_match | spawn_expr | or_expr ;
+spawn_expr  = "spawn" postfix ;                      (* the postfix must end in a call *)
+or_expr     = and_expr { "or" and_expr } ;
+and_expr    = not_expr { "and" not_expr } ;
+not_expr    = "not" not_expr | cmp_expr ;
+cmp_expr    = pipe_expr [ ( cmp_op | "in" ) pipe_expr | "is" case_ref ] ;
+pipe_expr   = add_expr { "|>" pipe_target } ;
+pipe_target = name_ref [ "(" [ args ] ")" ] [ "?" ] ;   (* a|>f(b) is f(a,b); a|>f is f(a); a|>f? is f(a)? *)
+add_expr    = mul_expr { ( "+" | "-" ) mul_expr } ;
+mul_expr    = unary { ( "*" | "/" | "%" ) unary } ;
+unary       = "-" unary | postfix ;
+postfix     = primary { "(" [ args ] ")" | "." LOWER | "." UPPER upper_tail | "?" } ;
+              (* "." UPPER only after a module name: orders.Event{...}, orders.Status.Open *)
+args        = expr { "," expr } ;
+name_ref    = LOWER [ "." LOWER ] ;                  (* f, json.decode, orders.summarize *)
+case_ref    = [ UPPER "." ] UPPER ;
+
+primary     = LOWER                                  (* a name; a following "=>" makes it a lambda, see 6 *)
+            | literal_expr
+            | "result"                               (* only inside ens *)
+            | "(" expr ")"
+            | "[" [ args ] "]"                       (* list *)
+            | "{" [ map_entry { "," map_entry } ] "}"   (* map; {} is the empty map *)
+            | "." LOWER { "." LOWER }                (* field shorthand: .order is x=>x.order *)
+            | UPPER upper_tail ;
+upper_tail  = "{" [ field_init { "," field_init } ] "}"   (* record literal *)
+            | "[" LOWER { "," LOWER } "]" NEWLINE INDENT row { row } DEDENT   (* table, 4.9 *)
+            | "(" args ")"                           (* case with payload: Some(x), Update(k,1,2) *)
+            | "." UPPER [ "(" args ")" ]             (* qualified case: Signal.Success *)
+            | "." "all"                              (* every case of a payload-free enum, in order *)
+            | (* nothing *) ;                        (* bare case: None, Placed *)
+map_entry   = expr ":" expr ;
+field_init  = LOWER [ ":" expr ] ;                   (* Report{order} is Report{order:order} *)
+literal_expr = INT | BIG | FLOAT | DEC | STRING | RAW | RAW_BLOCK | "true" | "false" | "(" ")" ;
+lambda      = lambda_params "=>" expr ;
+lambda_params = LOWER | WILD | "(" [ binder { "," binder } ] ")" ;
+
+spawn_expr  = "spawn" postfix ;                      (* gives Task<T> *)
+select_stmt = "select" NEWLINE INDENT sel_arm { sel_arm } DEDENT ;
+sel_arm     = ( binder "=" "recv" "(" expr ")" | "else" ) "->" ( expr_line NEWLINE | block ) ;
+
+example_def = "example" STRING NEWLINE INDENT { given_line } expect_line { expect_line | given_line } DEDENT ;
+spec_def    = "spec" STRING NEWLINE INDENT forall_line { given_line } expect_line { expect_line } DEDENT ;
+given_line  = "given" LOWER [ ":" type ] "=" expr_line NEWLINE ;
+expect_line = "expect" expr_line NEWLINE ;
+forall_line = "forall" param { "," param } NEWLINE ;
+
+table       = UPPER "[" LOWER { "," LOWER } "]" NEWLINE INDENT row { row } DEDENT ;  (* a primary, see upper_tail *)
+row         = expr { "," expr } NEWLINE ;

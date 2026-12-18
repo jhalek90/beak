@@ -1,6 +1,7 @@
 """Count tokens for every program in every syntax, plus the Go/Python baselines and cheat sheets.
 
 Usage: python count_tokens.py > ../results.md
+       python count_tokens.py FILE...   (tokens, chars and lines of each file; used for docs/cheatsheet.md)
 Needs tiktoken (offline once its encodings are cached). It is a PROXY for Claude's tokenizer,
 which is not available offline; see tools/README.md.
 """
@@ -177,5 +178,15 @@ def main():
     out.write("\n")
 
 
+def count_files(paths):
+    for path in paths:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+        print(f"{path}: o200k {tok(text)}, cl100k {tok(text, CL100)}, chars {len(text)}, lines {lines(text)}")
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) > 1:
+        count_files(sys.argv[1:])
+    else:
+        main()
