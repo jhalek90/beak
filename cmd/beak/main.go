@@ -67,9 +67,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 const usage = `Usage: beak COMMAND [ARGS]
 
-  check [PATH...] [--json]                report syntax, name and type errors
+  check [PATH...] [--json]                report syntax, type, effect and contract errors
   fmt [PATH...] [--check] [--stdout]      rewrite files in canonical form and sync their ids
   show PATH [--ids] [--node ID]           print the canonical text, or the edit view with ids
+  show PATH --effects [--json]            print each function's effects and the module's
   sync [PATH...] [--json]                 re-attach ids after text edits; update .beak/ids
   edit [FILE|-]                           apply a JSON batch of edits by node id
   explain CODE                            explain a diagnostic code
@@ -80,11 +81,13 @@ const usage = `Usage: beak COMMAND [ARGS]
 const checkUsage = `Usage: beak check [PATH...] [--json] [--dump-ast] [--dump-types]
 
 Check every .beak file in the given files and directories (default: src/) and print diagnostics,
-one per line: syntax (E1xx), then, for a file that parses, names and types (E2xx: refinements,
-match exhaustiveness; docs/types.md). Effects and contracts follow in M2b. For a file inside a
-project (a beak.toml above it), the id sidecar in .beak/ids/ must match the file (E505 corrupt,
-E501 stale; a missing sidecar is only warning W509: run beak sync); when it matches, diagnostics
-point at node ids and carry fixes for beak edit. A module named in a use line is read from the
+one per line, in checking order: syntax (E1xx); then, for a file that parses, names and types
+(E2xx: refinements, match exhaustiveness; docs/types.md), effects (E3xx, W305; docs/effects.md),
+contracts (E401, E404) and the static checks of examples and specs (E215, E216, E219). A
+function with type errors gets no effect or contract diagnostics (they would follow from them).
+For a file inside a project (a beak.toml above it), the id sidecar in .beak/ids/ must match the
+file (E505 corrupt, E501 stale; a missing sidecar is only warning W509: run beak sync); when it
+matches, diagnostics point at node ids and carry fixes for beak edit. A module named in a use line is read from the
 same directory when it is not among the files given.
 
   --json         print each diagnostic as one JSON object per line

@@ -34,7 +34,7 @@ Exit codes: 0 ok, 1 syntax errors or (with --check) a file is not canonical, 2 u
 4 a file cannot be read or written.
 `
 
-const showUsage = `Usage: beak show PATH [--ids] [--node ID]
+const showUsage = `Usage: beak show PATH [--ids] [--node ID] [--effects] [--json]
 
 Print the file in canonical form. With --ids print the edit view instead: a header line
 "-- <file> sum <checksum>" and the canonical text with " #id" at the end of the first line of
@@ -42,7 +42,13 @@ every node that has an id. --node ID prints only that node and its children, as 
 view. Ids come from the sidecar in .beak/ids/; when the file changed since the last sync the
 ids are stale (E501) and nothing is printed: run beak sync first.
 
-Exit codes: 0 ok, 1 syntax errors, a missing or stale sidecar, 2 usage error or unknown id
+--effects prints the effects instead (docs/effects.md): a first line "-- <file> effects", then
+"module NAME inferred EFFECTS" with the needs line, and one line per function, "fn NAME
+DECLARED", followed by "used USED" when the body uses fewer or other effects than it declares
+and "blocking" when it has a blocking effect (task, http, db, fs). --json prints one JSON object
+instead. The file is type-checked for this; with errors it exits 1 (run beak check).
+
+Exit codes: 0 ok, 1 syntax errors (or type errors with --effects), a missing or stale sidecar, 2 usage error or unknown id
 (E502), 4 a file cannot be read or no beak.toml was found.
 `
 
@@ -363,10 +369,6 @@ func showCmd(args []string, stdout, stderr io.Writer) int {
 	if !ok {
 		return code
 	}
-	if fl.set["effects"] {
-		fmt.Fprintln(stderr, "beak show --effects is not implemented yet (milestone M2)")
-		return exitUsage
-	}
 	if len(fl.paths) != 1 {
 		fmt.Fprint(stderr, showUsage)
 		return exitUsage
@@ -382,6 +384,9 @@ func showCmd(args []string, stdout, stderr io.Writer) int {
 			printDiag(stdout, d, jsonOut)
 		}
 		return exitProblems
+	}
+	if fl.set["effects"] {
+		return showEffects(f, jsonOut, stdout, stderr)
 	}
 	if !fl.set["ids"] && fl.node == "" {
 		fmt.Fprint(stdout, f.res.Text)
@@ -459,4 +464,38 @@ func sidecarCheck(name string, tree *ast.File, src string) (*diag.Diagnostic, st
 	}
 	types.SetIDs(nodes)
 	return nil, ids.Sum(f.res.Text)
+}
+
+// showEffects prints the declared and used effects of each function and the module's inferred
+// effects (beak show --effects).
+func showEffects(f *loaded, jsonOut bool, stdout, stderr io.Writer) int {
+	if e := types.PreludeProblem(); e != "" {
+		fmt.Fprintf(stderr, "beak show: internal error in the prelude: %s\n", e)
+		return exitInternal
+	}
+	tf := &types.File{Name: f.name, Src: f.src, AST: f.tree}
+	info := types.Check(addUsed([]*types.File{tf}))[0]
+	me := types.EffectsOf(info)
+	if me == nil {
+		fmt.Fprintf(stderr, "beak show: %s has no module header\n", f.name)
+		return exitProblems
+	}
+	if jsonOut {
+		var b strings.Builder
+		enc := json.NewEncoder(&b)
+		enc.SetEscapeHTML(false)
+		_ = enc.Encode(struct {
+			File string `json:"file"`
+			*types.ModuleEffects
+		}{f.name, me})
+		fmt.Fprint(stdout, b.String())
+	} else {
+		fmt.Fprintln(stdout, "-- "+f.name+" effects")
+		fmt.Fprint(stdout, me.Text())
+	}
+	if n := info.Diags.Errors(); n > 0 {
+		fmt.Fprintf(stderr, "beak show: %s has %d error(s); the effects of functions with errors are incomplete (run beak check)\n", f.name, n)
+		return exitProblems
+	}
+	return exitOK
 }
