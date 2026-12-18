@@ -25,6 +25,8 @@ dec_scale.beak|example|scale rules|pass
 enum_match.beak|example|arms|pass
 enum_names.beak|example|names|pass
 equality.beak|example|structural|pass
+eval_order.beak|example|order|pass
+eval_order.beak|example|left trap first|E612
 fake_clock.beak|example|default|pass
 fake_clock.beak|example|fixed|pass
 fake_db.beak|example|default is empty|pass
@@ -82,6 +84,7 @@ refine_return.beak|example|out of range traps|E615
 regex_dialect.beak|example|full match|pass
 regex_dialect.beak|example|ascii classes|pass
 regex_dialect.beak|example|outside the dialect never matches|pass
+scoping.beak|example|scoping|pass
 spec_pass.beak|spec|ranges hold|pass
 spec_pass.beak|spec|string lengths hold|pass
 spec_pass.beak|spec|patterns hold|pass

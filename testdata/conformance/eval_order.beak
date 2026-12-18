@@ -1,0 +1,35 @@
+module eval_order
+  intent "Operands keep their order when a later one needs statements (match, ?, block if)"
+
+fn half(n:Int)->Result<Int,Str>
+  intent "Half of an even number"
+  if n%2==0 then Ok(n/2) else Err("odd {n}")
+
+fn sum_halves(a:Int,b:Int)->Result<Int,Str>
+  intent "The first error wins, left to right"
+  Ok(half(a)?+half(b)?)
+
+fn pick(n:Int)->Int
+  intent "A match inside arithmetic"
+  1+(match n|0->10|1->20|_->30)
+
+fn guarded(n:Int)->Bool
+  intent "The right side of and runs only when the left holds"
+  n!=0 and (match 100/n|1->true|_->false)
+
+fn first_trap(a:Int,b:Int)->Int
+  intent "The left operand traps first"
+  a/b+(match a|0->1|_->2)
+
+example "order"
+  expect sum_halves(2,4)==Ok(3)
+  expect sum_halves(3,5)==Err("odd 3")
+  expect sum_halves(2,5)==Err("odd 5")
+  expect pick(1)==21
+  expect pick(7)==31
+  expect not guarded(0)
+  expect guarded(100)
+  expect not guarded(3)
+
+example "left trap first"
+  expect first_trap(0,0)==1

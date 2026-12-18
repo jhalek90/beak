@@ -1,0 +1,45 @@
+module scoping "scoping.beak"
+  intent "Block scoping, shadowing and closures made in loops keep their own values"
+  record Span @4:1
+    field from:Int
+    field to:Int
+  fn shadow(n:Int)->Int @8:1
+    intent "An inner let shadows the outer one only inside its block"
+    body
+      let x:Int = n @10:3
+      if (gt:Int n 0) @11:3
+        let x_2:Int = (mul:Int!E611 n 10) @12:5
+        let y:Int = (add:Int!E611 x_2 1) @13:5
+        return y @14:5
+      else
+        return x @16:5
+  fn after_block(n:Int)->Int @18:1
+    intent "The outer binding is visible again after the block"
+    body
+      let x:Int = n @20:3
+      if (gt:Int n 0) @21:3
+        let x_2:Int = 100 @22:5
+      return x @24:3
+  fn adders(ns:List<Int>)->List<Fn(Int)->Int> @26:1
+    intent "Each closure keeps the loop value it was made with"
+    body
+      var fs:List<Fn(Int)->Int> = (list:List<Fn(Int)->Int>) @28:3
+      for-list n:Int in ns @29:3
+        let k:Int = (mul:Int!E611 n 2) @30:5
+        set fs = (add:List<Fn(Int)->Int> fs (list:List<Fn(Int)->Int> (lambda (x:Int)->Int [k*] {return (add:Int!E611 x k) @31:15;}))) @31:5
+      return fs @32:3
+  fn apply_all(fs:List<Fn(Int)->Int>,x:Int)->List<Int> @34:1
+    intent "Call every function on x"
+    body
+      return (prim map.list fs (lambda (f:Fn(Int)->Int)->Int [x] {return (call-value f x) @36:14;})) @36:3
+  fn width(s:scoping.Span)->Int @38:1
+    intent "Fields named like target keywords"
+    body
+      return (sub:Int!E611 (field to s) (field from s)) @40:3
+  example "scoping" @42:1
+    expect-eq (call shadow 3) 31 @43:3
+    expect-eq (call shadow (neg:Int!E611 2)) (neg:Int!E611 2) @44:3
+    expect-eq (call after_block 7) 7 @45:3
+    expect-eq (call apply_all (call adders (list:List<Int> 1 2 3)) 10) (list:List<Int> 12 14 16) @46:3
+    expect-eq (call width (record scoping.Span from=2 to=9)) 7 @47:3
+    expect-eq (prim str (record scoping.Span from=1 to=2)) "Span{from:1,to:2}" @48:3
