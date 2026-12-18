@@ -3,7 +3,7 @@
 Status: **proposed** for owner review. It writes down decisions D4 (style A), D6 (tight canonical
 format), D7 (comments) and D9 (literals) from [decisions.md](decisions.md) as a formal grammar.
 Where the grammar had to choose something the decisions leave open, the choice is marked
-*(proposed)* and listed in `spec.md` section 17.
+*(proposed)* and listed in `spec.md` section 19.
 
 The grammar is meant for a hand-written recursive-descent parser in Go. It is LL(1) except at the
 few places listed in [section 6](#6-lookahead). The lexer produces `NEWLINE`, `INDENT` and
@@ -173,7 +173,7 @@ line. Indentation works like Python's, with these rules:
 ### 2.8 Edit view (D5)
 
 The canonical text carries no ids. `beak show --ids` prints an **edit view**: the same text with
-` #<id>` appended to the first line of every node that has an id (section 5 of `spec.md` lists the
+` #<id>` appended to the first line of every node that has an id (section 5.2 of `spec.md` lists the
 node kinds). An id is 1 to 3 base-36 characters (`#7`, `#1k`). The edit view is for reading only;
 the parser accepts it only in `beak sync --from-view` (*proposed*), and everywhere else `#` is `E102`.
 
@@ -412,7 +412,7 @@ expect_line = "expect" expr_line NEWLINE ;
 forall_line = "forall" param { "," param } NEWLINE ;
 ```
 
-- An example's name is unique in its file (it is the example's node path, see `spec.md` section 5).
+- An example's name is unique in its file, so test output and `beak test --filter` can name it.
 - `given db=memdb(...)`, `given clock=fixed_clock(...)` and the like bind a **fake** for an effect:
   a `given` whose name is a prelude effect module installs that fake for the example *(proposed)*.
 - An `expect` is a `Bool` expression. When it is a comparison, a failure reports both sides as

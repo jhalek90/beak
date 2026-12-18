@@ -1,202 +1,657 @@
-# Beak specification (draft v0.1)
+# Beak specification (v0.2)
 
-Status: working draft. Everything here is a proposal and will change. The repo is public: no secrets, hosts, customer data or real personal data in the spec, examples or benchmarks (synthetic data only).
+Beak is a design-stage project: there is no compiler yet. This document is the source of truth for
+the language and the toolchain. The repo is public: the spec, examples and benchmarks use synthetic
+data and invented names only.
+
+**Status labels.** Every section carries one:
+
+- **decided**: approved by the project owner; the decision log is [docs/decisions.md](docs/decisions.md).
+- **proposed**: written for this version to make a decision precise or to fill a gap; it stands
+  until the owner changes it.
+- **open**: not settled; listed in section 19.
+
+The key words MUST, MUST NOT, SHOULD and MAY are used as in RFC 2119.
+
+Companion documents: [docs/grammar.md](docs/grammar.md) (formal grammar of syntax A),
+[docs/cheatsheet.md](docs/cheatsheet.md) (the one-page sheet for agents), [examples/](examples/)
+(five complete programs), [docs/decisions.md](docs/decisions.md) (D1 to D9 with reasons).
 
 ## 1. What Beak is
 
-Beak is an agent-first programming language: designed for LLMs to write simple and complex software quickly, with clarity to an agent and token cost as the first concerns. A toolchain turns `.beak` source into ordinary source code in other languages (first targets: Go, Python, C#; more later, possibly from contributors). Beak does not replace those languages; it replaces how agents write them. Humans review the generated target code, not the Beak.
+Status: decided.
+
+Beak is an agent-first programming language: designed for LLM agents to write simple and complex
+software quickly, with clarity to an agent and token cost as the first concerns. A toolchain turns
+`.beak` source into ordinary source code in other languages (first targets: Go, Python, C#; more
+later, possibly from contributors). Beak does not replace those languages; it replaces how agents
+write them. Humans review the generated target code in `dist/`, not the Beak.
 
 ## 2. Goals and non-goals
 
-Goals:
+Status: decided.
 
-- (a) fewer tokens per task than the same task in the target language;
-- (b) higher first-compile and first-test pass rate for agents;
-- (c) fewer retry loops (precise structured errors, edit-by-id);
-- (d) bugs caught before deploy (types, effects, contracts, specs);
-- (e) very low cost of teaching the language to an agent;
-- (f) readable, idiomatic, stable generated code.
+Goals: (a) fewer tokens per task than the same task in the target language; (b) higher first-compile
+and first-test pass rate for agents; (c) fewer retry loops (precise structured errors, edit by id);
+(d) bugs caught before deploy (types, effects, contracts, specs); (e) very low cost of teaching the
+language to an agent; (f) readable, idiomatic, stable generated code.
 
-Non-goals (for now): human-friendly syntax; replacing existing languages; runtime speed beyond the target's own; a big standard library; interop in v1 (later); rewriting systems software.
+Non-goals for now: human-friendly syntax; replacing existing languages; runtime speed beyond the
+target's own; a big standard library; interop in v1; systems programming.
 
-## 3. Decisions so far
+Decided facts: the source of truth is the `.beak` project; `dist/` is committed; self-contained
+programs first; statically typed; node ids and edit by id are in v1; the toolchain is written in Go;
+license Apache-2.0; success means any of fewer tokens, fewer retries, a higher first-pass rate or
+fewer bugs.
 
-Decided by the project owner:
+## 3. Design principles
 
-- The source of truth is the `.beak` project. `dist/` holds the generated builds per target and is **committed** (reviewers see generated-code diffs, so output must be stable between builds).
-- Self-contained programs first. Calling existing Go/Python/C# libraries (and being imported by them) is a later, nice-to-have.
-- The benchmark is a set of "complex" generic tasks, written from scratch with synthetic data (section 12).
-- Success metrics: any of fewer tokens, fewer retries, higher first-pass rate, fewer bugs.
-- Teaching cost must be minimal; node ids and edit-by-id are in v1.
-- Statically typed. The compiler may use an LLM, with the guardrails in section 9 (proposal, to confirm).
-- License: Apache-2.0 (section 14).
-- The toolchain itself is written in Go.
+Status: decided.
 
-## 4. Design principles
+- **P1 Guessable.** Constructs and words models already know; no novel symbol soup. A model writes
+  correct Beak after reading the one-page cheat sheet.
+- **P2 Small.** Few keywords, few ways to do anything, one canonical form.
+- **P3 Explicit.** Types, effects and contracts are part of the signature.
+- **P4 Errors are data.** Every diagnostic is a structured record with a stable code, a location
+  (node id or line:col), expected and actual values and, where possible, a machine-applicable fix.
+- **P5 Edit by id.** Every definition and statement has a stable node id; agents change code with
+  small edit operations instead of re-emitting files.
+- **P6 Deterministic core.** Parsing, checking, lowering, formatting and emitting are deterministic:
+  the same input gives byte-identical output.
+- **P7 Verifiable.** Examples and specs live next to the code, run on every build and form the
+  conformance suite of every target.
+- **P8 Tokens are a budget.** Syntax, names and formats are chosen by measured token counts.
 
-- **P1 Guessable.** Use constructs and words models already know; no novel symbol soup. A model should write correct Beak after reading a one-page cheat sheet.
-- **P2 Small.** Few keywords, few ways to do anything; one canonical form (the formatter is part of the language; two spellings of the same program do not exist).
-- **P3 Explicit.** Types, effects (what a function may touch: fs, net, db, clock, random, env) and contracts are part of the signature.
-- **P4 Errors are data.** Every compiler/test error is a structured record with an exact node id, a code, expected/actual and, where possible, a machine-applicable fix.
-- **P5 Edit by id.** Every definition and statement has a stable node id; agents change code with small edit operations instead of re-emitting files.
-- **P6 Deterministic core.** Parsing, typechecking, lowering and formatting are deterministic; the same input gives byte-identical output.
-- **P7 Verifiable.** Examples and specs live next to the code, run on every build, and are the conformance suite for every target.
-- **P8 Tokens are a budget.** The grammar, names and error formats are chosen by measuring token counts with real tokenizers, not by taste.
+## 4. Project layout
 
-## 5. Project layout (proposal)
-
-```
-beak.toml            project name, version, targets, pinned toolchain
-src/*.beak           the program
-tests/               extra examples/specs, fixtures (synthetic)
-dist/go/  dist/python/  dist/csharp/   generated, committed, one folder per target
-.beak/               tool state (id map, pins, cache); format documented
-```
-
-Each generated file starts with a header: generator version, source file and node-id comments where useful, "DO NOT EDIT".
-
-## 6. Toolchain
-
-A command line tool, one binary named `beak`. The toolchain is written in Go (decided; the Go version will be pinned later).
+Status: decided (D5 for the sidecar); file formats proposed.
 
 ```
-beak new            create a project
-beak check          parse, typecheck, effects, contracts (errors as JSON or compact text)
-beak test           run examples and specs on the reference interpreter
-beak build --target go|python|csharp|all   generate dist/
-beak fmt            canonical form
-beak edit           apply edit operations by node id (stdin or file)
-beak explain CODE   what an error code means, with a tiny example (teaching on demand)
-beak help TOPIC     short help pages for agents
-beak bench          run the benchmark suite and report tokens / pass rates
+beak.toml                 project file
+src/<module>.beak         one module per file; the program
+tests/<module>.beak       optional modules holding only examples and specs
+dist/<target>/            generated code per target; COMMITTED; never edited by hand
+.beak/ids/<path>.ids      node-id sidecar per source file; COMMITTED (section 5)
+.beak/cache/              local cache; NOT committed
 ```
 
-## 7. Language core (v0 sketch)
+- The file extension is `.beak`. A module's name MUST equal its file name without the extension.
+- `dist/` is committed so reviewers see generated-code diffs; therefore every emitter MUST produce
+  byte-identical output for the same input and toolchain version (P6). Every generated file starts
+  with a header comment naming the generator version, the source file and "DO NOT EDIT".
+- `.beak/ids/` is committed so ids survive clones and merges. Everything else under `.beak/` is
+  cache. `beak new` writes a `.gitignore` with `.beak/cache/`.
 
-Names and syntax will change.
+`beak.toml` (proposed):
 
-Modules have an intent string and a `needs` list (effects). Types: primitives, records, enums (sum types), lists, maps, optional, result; refinement types (`Int{>=0}`, `Str{re"..."}`). Functions are pure by default; effects are declared with `!{...}`; `req`/`ens` contracts; a `do` body of expressions and pipelines. Pattern matching. No null (optional/result instead), no exceptions (result types), no implicit conversions, no operator overloading, no inheritance, no macros in v1. Concurrency model: pending (see open questions). `spec` blocks (forall properties) and `example` blocks (given/expect) live in the same file.
+```toml
+[project]
+name = "orders"            # lower-case, the project name
+version = "0.1.0"
+beak = "0.2"               # language version the project is written against
+targets = ["go", "python", "csharp"]
 
-Numeric semantics are fully specified (fixed-width and arbitrary-precision types, overflow behavior, float formatting) so every target behaves the same.
-
-### Illustrative example
-
-Illustrative only; the syntax will change. Invented data: orders and shipments.
-
-```
-module shipments
-  intent "Summarize shipment attempts per order"
-  needs   none
-
-type Status = Delivered | Failed(reason: Str) | InTransit
-
-type Attempt = {
-  order:  Str{re"ORD-[0-9]{4}"}
-  n:      Int{>=1}
-  status: Status
-}
-
-type Summary = {
-  order:    Str
-  attempts: Int
-  final:    Status
-}
-
-fn summarize(rows: List<Attempt>) -> List<Summary>
-  ens  result.len <= rows.len
-  do
-    rows
-      |> group_by(.order)
-      |> map((order, g) =>
-           let last = g |> max_by(.n)
-           Summary{ order: order, attempts: g.len, final: last.status })
-      |> sort_by(.order)
-
-example "two attempts, then delivered"
-  given rows = [
-    Attempt{ order: "ORD-1001", n: 1, status: Failed("no access") },
-    Attempt{ order: "ORD-1001", n: 2, status: Delivered },
-    Attempt{ order: "ORD-1002", n: 1, status: InTransit } ]
-  expect summarize(rows) == [
-    Summary{ order: "ORD-1001", attempts: 2, final: Delivered },
-    Summary{ order: "ORD-1002", attempts: 1, final: InTransit } ]
-
-spec "never more summaries than rows"
-  forall rows: List<Attempt>
-  holds summarize(rows).len <= rows.len
+[build]
+contracts = true           # emit req/ens and refinement checks in generated code (section 10.1)
 ```
 
-## 8. Node ids and edit protocol
+## 5. Node ids and the edit protocol
 
-Every top-level definition and every statement has an id (short, stable, content-independent: it survives edits to the node). The canonical text carries ids; edit operations refer to them: insert-before/after, replace, delete, move, rename, wrap.
+Status: decided (D2 as amended by D5); formats proposed.
 
-Rules still to decide: id format and length (token cost vs uniqueness), how ids are assigned on creation, how merges and concurrent edits by two agents are handled, how ids survive reformatting.
+### 5.1 Rules (decided)
 
-## 9. Compiler pipeline
+- The canonical `.beak` text MUST NOT contain ids. Ids live in the sidecar `.beak/ids/` and are
+  shown inline only in the **edit view** printed by `beak show --ids` (` #<id>` at the end of the
+  first line of a node, see grammar section 2.8).
+- An id is a short per-file sequential base-36 number (`7`, `1k`, `2c3`), assigned once when the
+  node is created and **never reused** in that file. The next free number is kept in the sidecar.
+  Ids are not derived from content, so they survive edits to the node.
+- Every edit carries the file checksum. An edit with a stale checksum or an unknown id is rejected
+  with a structured error and changes nothing.
+- Merges: edits by two agents to different ids merge cleanly; two edits to the same node conflict
+  explicitly (never silently).
+- When an agent edits the text directly instead of through `beak edit`, `beak fmt` and `beak sync`
+  re-attach ids by structure and report what they could not match.
 
-Source -> parse -> typed AST -> checks (types, effects, contracts) -> lowering to a small target-neutral IR -> per-target emitter -> target source in `dist/`.
+### 5.2 Which nodes have ids
 
-LLM use, proposal: the deterministic core above decides all semantics. An optional LLM-assisted pass may choose idiomatic names, comments and library mappings; its result is recorded and pinned in `.beak/` and `dist/` so rebuilds are byte-identical, and it can never change behavior (the conformance suite must still pass). LLMs also help write new target emitters at authoring time. To be confirmed.
+The module header, each `use` line, each top-level definition (type, enum, function, example,
+spec), each record field and enum case, each `req` and `ens` line, each statement at any depth, each
+`match` and `select` arm, each `given`, `expect` and `forall` line, and each table row. Notes
+(`--`) have no id; they belong to the next node (D7) and move with it.
 
-Targets: each emitter is a plugin with a small documented interface and a prelude (the per-target runtime: JSON, HTTP, SQL, key-value store, time...). A target is "done" when it passes the whole conformance suite and the benchmark compiles and runs.
+### 5.3 Sidecar format (proposed)
 
-Reference interpreter: defines the exact semantics and runs examples/specs without any target toolchain; every target is differentially tested against it.
+One text file per source file, `.beak/ids/src/plan.beak.ids`:
 
-## 10. Errors as data (sketch)
+```
+beak-ids 1
+sum 3f9a1c07
+next 2c
+1 0 module 5d1e
+2 1 fn 0b7a
+3 1.0 ens 9e44
+4 1.1 let 71c2
+```
+
+After the three header lines, each row is `<id> <path> <kind> <fp>`: the node's structural path
+(child indexes from the file root, dot-separated), its kind, and a 4-hex-digit fingerprint of its
+first line in canonical form. `sum` is the first 8 hex digits of the SHA-256 of the canonical file
+bytes. Rows are sorted by path.
+
+**Re-attaching** (`beak sync`, and `beak fmt` which runs it): each node of the new text takes the id
+of the old row that matches, tried in this order: same path, kind and fingerprint; same kind and
+fingerprint anywhere (a move); same path and kind (edited in place). Unmatched new nodes get fresh
+ids; unmatched old ids are retired (never reused) and reported as `W508`.
+
+### 5.4 Edit batches (proposed)
+
+`beak edit` reads one JSON batch:
 
 ```json
-{"code":"E212","at":"fn#f09.s2","msg":"effect fs.write used but not declared","expected":"declared","got":"missing","fix":[{"op":"add_effect","fn":"f09","effect":"fs.write"}]}
+{"file":"src/plan.beak","sum":"3f9a1c07","ops":[
+  {"op":"replace","id":"1k","text":"let removals=current|>keys"},
+  {"op":"insert_after","id":"1k","text":"-- keys only\nlet n=len(removals)"},
+  {"op":"delete","id":"2b"}]}
 ```
 
-Rules: stable codes, one line of human text, always the node id, always the smallest fix we can compute.
+| op | fields | effect |
+|---|---|---|
+| `replace` | `id`, `text` | replace the node and its children with the parsed text |
+| `insert_before` / `insert_after` | `id`, `text` | insert sibling nodes |
+| `append` | `id`, `text` | insert as the last children of a block node |
+| `delete` | `id` | remove the node and its children |
+| `move` | `id`, `before` or `after` (an id) | move the node |
+| `rename` | `id`, `name` | rename a definition, field, case or binder, and every reference to it in the project |
 
-## 11. Teaching cost
+- `text` is Beak source for one or more nodes, written at indentation 0; the tool re-indents it,
+  parses it and formats it. All ops refer to ids in the base version named by `sum`.
+- A batch is atomic: if any op fails, or the result does not parse, nothing is written.
+- The reply is JSON: the new `sum`, and `new_ids` mapping each op's index to the ids it created.
+  Diagnostics of the edited file (type errors and so on) follow as in section 13; they do not undo
+  the edit.
 
-Budget: a cheat sheet of about 1-2k tokens that is all an agent needs to write correct code; examples fetched on demand (`beak help`, `beak explain`), not preloaded; errors act as lessons. Measure: give an agent only the cheat sheet and run the benchmark; track pass rate versus cheat-sheet size.
+### 5.5 Merges (proposed)
 
-## 12. Benchmark
+`beak merge BASE OURS THEIRS` is a three-way merge at node level, usable as a git merge driver for
+`.beak` files and their sidecars. Nodes changed on only one side merge; a node changed on both sides
+(same id) is a conflict `E503`: the tool keeps OURS for that node, lists each conflict as a
+diagnostic and exits 3. Beak text never contains conflict markers. *(Not in the requested command
+list; see open item 9.)*
 
-All benchmark tasks are generic and invented from scratch. They use **synthetic data and invented names** only (orders, shipments, suppliers, sensor readings). They are not copies or close paraphrases of any real-world system, schema or dataset.
+## 6. Syntax
 
-Task categories, of rising difficulty, each with a plain-language statement, fixtures and tests:
+Status: decided (D4, D6, D7, D9); the grammar's own choices are proposed.
 
-1. group and summarize event records per order;
-2. normalize and compare structured text headers;
-3. rule-based price lookup with per-supplier rules;
-4. a JSON ingest service with a database writer and idempotency by key;
-5. a retry/backoff state machine;
-6. diffing a desired set of keys against a current set.
+- **Style A** (D4): indentation-based blocks and English keywords. The formal grammar, the keyword
+  list, the precedence table and the lookahead notes are in [docs/grammar.md](docs/grammar.md).
+- **Canonical tight format** (D6): one statement per line, 2-space indentation, no optional
+  spaces, a long pipeline continues on the next line with `|>` at +2, an enum with payloads has one
+  case per line with a leading `|`. `beak fmt` and every write by the toolchain produce exactly this
+  form; two spellings of one program MUST NOT both be canonical. Exact rules: grammar section 2.7.
+- **Comments** (D7): there are no prose, block or doc comments. `intent "..."` strings describe
+  modules (required) and functions. Agent notes are one line each, start with `--`, attach to the
+  next node, survive edits and are kept by the formatter.
+- **Literals** (D9): raw strings `r"..."` and multi-line `r"""..."""`; interpolation `{x}` with
+  `{{` and `}}` for literal braces; `.name` gives an enum case's name; numbers `1_000`, `0x1F`,
+  `1.5`, `1e3` (Float), `12.50d` (Dec), `123n` (Big); positional record tables in examples
+  (proposed form: grammar section 4.9).
+- **Not in v1**: null, exceptions, macros, inheritance, operator overloading, implicit conversions,
+  shared mutable state, tuples, explicit type arguments in expressions, or-patterns (full list:
+  grammar section 5).
 
-Metrics per task and per target: tokens written, tokens read, number of compile/test rounds, first-pass rate, final pass rate, bug classes caught before run. Baseline: the same task written directly in Go, Python and C# by the same agent.
+## 7. Types and values
 
-## 13. Standard library (small on purpose)
+Status: decided (D3) for the numeric and string rules; the rest proposed.
 
-strings, lists, maps, json, time, math, text/regex, http client/server, sql (generic), key-value store, files, env, logging. Everything else comes through target libraries once interop exists.
+### 7.1 Numbers
 
-## 14. License
+| type | meaning | literal |
+|---|---|---|
+| `Int` | 64-bit signed integer | `42`, `1_000`, `0x1F` |
+| `Big` | arbitrary-precision integer | `123n` |
+| `Float` | IEEE-754 binary64 | `1.5`, `1e3` |
+| `Dec` | decimal, for money and similar | `12.50d` |
 
-Apache-2.0. See `LICENSE` and `NOTICE`. Open question: whether to require a contributor agreement or DCO for new target emitters (section 16).
+- `Int` arithmetic (`+ - *`, unary `-`, `pow`) MUST trap on overflow (`E611`); it never wraps.
+- `/` on `Int` and `Big` truncates toward zero; `%` takes the sign of the dividend (as in Go and C#;
+  the Python emitter MUST NOT use `//`). Division or remainder by zero traps (`E612`).
+- `Float` follows IEEE-754: division by zero gives an infinity, `NaN!=NaN`. No trap.
+- There are no implicit conversions: `1+1.5` is a type error. Conversions are prelude functions:
+  `float(i)`, `int(x)` (truncates; traps if out of range or NaN), `dec(x)`, `big(x)`, `str(x)`.
+- `Dec` keeps its scale: `12.50d` prints as `12.50`. `+` and `-` give the larger scale, `*` the sum
+  of scales. **Open (item 5):** precision limit, division and rounding. Proposal: at most 28
+  significant digits (exceeding traps), no `/` on `Dec`, `div(a,b,places)` rounds half to even.
 
-## 15. Milestones (proposal)
+### 7.2 Strings and booleans
 
-- M0: repo basics: license, README, CLAUDE.md, spec.md
-- M1: grammar, lexer, parser, AST, canonical formatter, node ids (toolchain in Go)
-- M2: typechecker, effects, contracts, errors as data
-- M3: reference interpreter, examples/specs runner, first benchmark tasks
-- M4: Python emitter + prelude
-- M5: Go emitter
-- M6: C# emitter; conformance suite passing on all three
-- M7: edit protocol (`beak edit`), explain/help, cheat sheet and teaching-cost measurement
-- M8: full benchmark run versus plain Go/Python/C#, write up results
-- M9: interop (call out to / be imported by target libraries), more targets
+- `Str` is UTF-8 text. `len(s)` counts code points, and positions (`at(s,i)`, `slice(s,a,b)`) are
+  code-point indexes. There is no index operator (`s[i]`). Comparison and sorting are by code point,
+  which equals UTF-8 byte order; emitters MUST use ordinal comparison (for example
+  `StringComparer.Ordinal` in C#). No Unicode normalization is applied (open item 5).
+- `Bool` is `true` or `false`; `and`, `or` short-circuit. `Unit` has the single value `()`.
 
-## 16. Open questions
+### 7.3 Records, enums, aliases
 
-- Concurrency and async model (goroutines vs async/await vs threads): pick the smallest common model.
-- Id format and merge rules (section 8).
-- Syntax style: indentation-based or braces; keywords as English words vs symbols; decided by token measurements.
-- How errors from the target compiler/runtime map back to Beak node ids (source maps).
-- Whether `dist/` includes the target project scaffolding (go.mod, requirements, csproj) and package/tests.
-- Versioning and compatibility promises for the language and the generated output.
-- LLM-assisted pass: scope and pinning format (section 9).
-- Contributor agreement / DCO for new target emitters.
+- A record (`type Event` plus fields) is a product type with named fields. Values are immutable:
+  "changing" a record means building a new one.
+- An enum (`enum State`) is a sum type; each case has zero or more positional fields. `Step.all`
+  lists the cases of a payload-free enum in declaration order. `.name` gives the case name.
+- A bare case name MUST resolve to exactly one visible case (prelude `Some None Ok Err` included);
+  otherwise it must be qualified, `Signal.Success` (`E213`).
+- Field access on an enum value is allowed when every case has that field with the same type.
+- `type Qty=Int{>=0}` is an alias; with a refinement it is a refinement type (section 10.2).
+- Generic types and functions take type parameters: `type Page<T>`, `fn first<T>(xs:List<T>)`.
+
+### 7.4 Collections, Opt and Result
+
+- `List<T>`: immutable, ordered. `+` concatenates.
+- `Map<K,V>`: immutable. Keys MUST be of an ordered type (`Int Big Dec Str Bool` or a payload-free
+  enum, ordered by declaration). Iteration (`for`, `keys`, `values`, `entries`, printing) is always
+  in ascending key order (D3).
+- On a `Map`, `filter` and `map` return a `Map` with the same keys: `filter((k,v)=>...)` keeps
+  entries, `map((k,v)=>...)` replaces values. `keys`, `values` and `entries` return lists;
+  `entries` gives `Entry<K,V>` records with fields `key` and `value` (D9).
+- `Opt<T>` is `Some(x)` or `None`; `Result<T,E>` is `Ok(x)` or `Err(e)`. `x?` propagates as in
+  grammar section 4.5.
+- `Chan<T>` and `Task<T>`: section 9. `Fn(A)->B!{e}`: function values (lambdas and named functions).
+
+### 7.5 Equality, ordering and text form
+
+- `==` is structural on every type except `Fn`, `Chan` and `Task` (`E218`). `< <= > >=` are defined
+  on numbers of the same type, `Str`, `Bool` and payload-free enums only.
+- The text form (`str(x)`, interpolation) is fixed: `Int` and `Big` in decimal (no `n`); `Dec` with
+  its scale; `Str` as is at top level and quoted inside collections; `Bool` as `true`/`false`;
+  cases as `Name` or `Name(1,"a")`; records as `Type{f:1,g:"a"}`; lists `[1,2]`; maps `{"a":1}` in
+  key order; `()`. All forms are tight Beak literals.
+- `Float` text (D3: fixed and specified; algorithm proposed): the shortest decimal that reads back
+  to the same double; integral values keep `.0` (`3.0`); exponent form `1e+21` / `1e-7` when the
+  magnitude is at least 1e21 or below 1e-6; `NaN`, `Inf`, `-Inf`.
+
+### 7.6 Traps
+
+Beak has no exceptions. A **trap** is an unrecoverable runtime error that stops the program (or, in
+`beak test`, fails the example or spec) with a code: integer overflow `E611`, division by zero
+`E612`, failed `req` `E613`, failed `ens` `E614`, failed refinement check `E615`, send on a closed
+channel or a second close `E616`, conversion out of range `E617`, deadlock `E604`. Code cannot catch
+a trap. Emitters lower a trap to the target's panic or an uncaught prelude error type
+(`BeakTrap`), carrying the code and the source node id. Expected failures are values (`Result`,
+`Opt`), never traps.
+
+## 8. Effects
+
+Status: decided (D8); the effect list and the rules for function values proposed.
+
+- A function is pure unless its signature declares effects after the return type: `!{db.read,db.write}`.
+  **The signature is the source of truth**: the body MUST NOT use an effect the signature does not
+  declare (`E301`, with a fix that edits the signature). Declaring an effect the body does not use is
+  a warning (`W305`).
+- v1 effects (proposed): `fs` (`fs.read`, `fs.write`), `db` (`db.read`, `db.write`), `http`
+  (outgoing requests), `clock`, `random`, `env`, `log`, `task` (section 9). A parent effect covers
+  its children: `db` allows `db.read` and `db.write`. Unknown effect names are `E303`.
+- Using an effect means calling a prelude function that has it, calling a user function that
+  declares it, or (for `task`) using `spawn`, `select` or a channel operation.
+- Module `needs` (optional): when present it is a cap, and no function may declare an effect outside
+  it (`E302`); `needs none` means every function is pure. When absent, the toolchain infers the
+  union of the functions' effects and `beak show --effects` prints it.
+- A lambda has the effects of what its body calls and may only use effects its enclosing function
+  declares. Prelude higher-order functions (`map`, `filter`, `fold`, ...) have the effects of their
+  function argument. A function-typed parameter carries its effects in its type
+  (`f:Fn(Int)->Int!{db.read}`); there is no effect polymorphism for user functions in v1.
+- Contracts (`req`, `ens`), refinement predicates and spec generators MUST be pure: calling an
+  effectful function there is `E401`.
+- In examples and specs, every effect is served by a fake (section 10.4); `beak test` never touches
+  real files, databases, clocks or networks.
+- `task`, `http`, `db` and `fs` are **blocking** effects. Emitters for async targets (Python, C#) make
+  a function async exactly when its effects include a blocking effect (D1: effects mark which
+  functions may block).
+
+## 9. Concurrency
+
+Status: decided (D1); the construct details proposed.
+
+One model: lightweight **tasks** that communicate over typed **channels**, with no shared mutable
+state.
+
+- `spawn f(a,b)` evaluates the arguments, starts a task running the call and gives a `Task<T>`.
+  `wait(t)` blocks until the task ends and gives its value.
+- **Structured** (proposed): a function that spawned tasks waits for all of them before it returns,
+  even without `wait`. No task outlives the call that started it.
+- `let ch:Chan<T> =chan(n)` makes a FIFO channel with capacity `n` (0 = unbuffered). `send(ch,v)`
+  blocks while the channel is full. `recv(ch)` blocks while it is empty and open, and gives
+  `Some(v)`, or `None` once it is closed and empty. `close(ch)` closes it; sending on a closed
+  channel or closing twice traps (`E616`). `for x in ch` receives until close.
+- `select` waits on several `recv` arms and runs the first one that can proceed; when several can,
+  the first in source order wins; `else` runs when none can. No send arms, no timeouts in v1.
+- **No shared mutable state**: all values are immutable, so passing them to a task or through a
+  channel is safe. A lambda or a `spawn` argument MUST NOT refer to a `var` (`E214`). Channels are
+  the only objects tasks share.
+- Every task and channel operation requires the `task` effect, and a spawned call's effects MUST be
+  within the spawning function's.
+- A trap in a task stops the program. The reference interpreter detects a deadlock (all tasks
+  blocked) as `E604`; generated code may hang instead (Go's runtime reports it).
+- Programs MUST NOT depend on scheduling order. The reference interpreter uses a seeded scheduler,
+  and `beak test` runs each example that uses `task` under several schedules (default 3) and reports
+  `E606` if the results differ (proposed).
+- **Lowering**: Go: goroutines, buffered channels, a `sync.WaitGroup` per spawning call, and
+  `select` as a non-blocking pass in source order followed by a blocking `select`. Python: `asyncio`
+  tasks in a `TaskGroup`, a prelude channel class over `asyncio.Queue` with close, `async def` for
+  blocking functions. C#: `Task`s and `System.Threading.Channels`, `async` methods for blocking
+  functions, `select` over `WaitToReadAsync` with source-order priority. Constructs that do not map
+  cleanly to all three stay out of v1 (D1).
+
+## 10. Contracts, refinements, examples and specs
+
+Status: decided where noted (D8); the rest proposed.
+
+### 10.1 Contracts
+
+- `req e` lines are preconditions, checked on entry; `ens e` lines are postconditions, checked on
+  return, where `result` is the return value. Both MUST be `Bool` (`E402`). `result` outside `ens`
+  is `E403`. `req`, `ens` and `result` are reserved words (D8).
+- Contracts may call only pure functions (D8, `E401`).
+- For a function returning `Result<T,E>` or `Opt<T>`, `result` in `ens` is the `Ok`/`Some` value,
+  and the `ens` holds trivially on `Err`/`None` (proposed, open item 7).
+- A failed contract traps (`E613`, `E614`). `beak test` always checks contracts. Generated code
+  checks them too unless `beak.toml` sets `contracts=false` (open item 2). The checker MAY report a
+  contract it can prove false at compile time as `E404`.
+
+### 10.2 Refinement types
+
+- `T{p,q}` is `T` restricted to values satisfying every predicate. Predicates (grammar 4.1):
+  comparisons and inclusive ranges on numbers, `len` on `Str`, `List` and `Map`, and `re` (full
+  match) on `Str`. They are pure and decidable for a given value.
+- `T{p}` is a subtype of `T`: a refined value can be used where `T` is expected.
+- A `T` value flows into `T{p}` (an argument, a record field, a return value, an assignment) through
+  a check. A literal that violates it is a compile error (`E204`); otherwise the compiler inserts a
+  runtime check that traps (`E615`) (proposed, open item 3). `json.decode` and the other prelude
+  parsers check refinements and return `Err` instead of trapping, so untrusted input never traps.
+- Spec generators produce only values that satisfy the refinements.
+
+### 10.3 Examples
+
+- `example "name"` blocks hold `given` lines (bindings, evaluated in order) and `expect` lines
+  (`Bool` expressions). Example names are unique per file. Examples run on `beak test` and every
+  `beak build`, and each emitter turns them into target tests (P7).
+- A failing `expect` is `E601`; when it is a comparison, `expected` and `got` hold both sides in text
+  form. A trap during an example is reported with its trap code.
+- Tables (`Type[f1,f2]` plus rows) build lists of records compactly; they are allowed only in
+  `given` and `expect` lines (D9, form proposed, open item 6).
+
+### 10.4 Fakes
+
+An example or spec may call effectful functions. Each effect is served by a deterministic fake:
+`db` an empty in-memory store, `clock` a fixed time 0, `random` a fixed seed, `env` empty, `fs` an
+empty in-memory file system, `log` captured, `http` no network (calls return `Err`), `task` the
+interpreter's scheduler. `given db=memdb(...)`, `given clock=fixed_clock(100)` and the like replace a
+fake: a `given` whose name is an effect module installs that fake (proposed).
+
+### 10.5 Specs
+
+- `spec "name"` holds one `forall` line (typed parameters), optional `given` lines and `expect` lines.
+  `beak test` evaluates it for generated inputs: 100 cases by default, from a seed derived from the
+  file and spec name (so runs are reproducible), with bounded sizes (lists and maps up to 8 entries
+  by default). Inputs respect refinements.
+- A failure is `E603` with the shrunk counterexample and the seed. Types without a generator
+  (`Fn`, `Chan`, `Task`) are `E219`.
+
+## 11. Prelude
+
+Status: proposed (the catalog is open). Small on purpose; no `use` needed.
+
+- **Lists**: `len count filter map fold sum min max sort sort_by group_by distinct first last at
+  slice range reverse any all find flat_map join`. `min`, `max`, `first`, `last`, `at`, `find` give
+  `Opt`. `range(a,b)` is `[a, b)`.
+- **Maps**: `len get put remove keys values entries filter map`; `get` gives `Opt`.
+- **Opt and Result**: `unwrap_or ok_or`.
+- **Strings**: `len at slice split join trim lower upper starts_with ends_with replace find matches str`.
+- **Numbers**: `abs min max pow int float dec big div`; `parse_int parse_float parse_dec` give `Opt`.
+- **Modules**: `json.decode` (checks refinements, gives `Result<T,Str>`), `json.encode`;
+  `http.reply(status,value)` (pure, builds a `Response`), `http.get!{http}`; `db.has db.get db.insert
+  db.delete` (`db.read`/`db.write`); `clock.now!{clock}`; `random.int!{random}`; `env.get!{env}`;
+  `fs.read fs.write`; `log.info!{log}`; tasks: `chan send recv close wait`.
+- **Fakes**: `memdb fixed_clock seeded mem_fs`.
+
+## 12. Toolchain commands
+
+Status: proposed (the command list is decided).
+
+One binary, `beak`. Diagnostics go to standard output, one per line: compact text by default
+(`E301 src/ingest.beak:21:7 #1k effect db.write used but not declared`), or JSON lines with
+`--json` (section 13). `beak --version` prints the version.
+
+**Exit codes** (every command):
+
+| code | meaning |
+|---|---|
+| 0 | success; warnings may have been printed |
+| 1 | the program has problems: errors, failed examples or specs, `--check` found a difference |
+| 2 | usage error: unknown command, flag, topic or error code; malformed edit batch |
+| 3 | edit or merge rejected: stale checksum, unknown id, conflict; nothing was written |
+| 4 | environment error: a file cannot be read or written, no `beak.toml`, a target toolchain is missing |
+| 5 | internal error in beak (`E901`); a bug to report |
+
+| command | semantics | exit codes |
+|---|---|---|
+| `beak new NAME [--targets go,python,csharp]` | create `NAME/` with `beak.toml`, `src/NAME.beak` (module head and one example), `.beak/ids/`, an empty `dist/` and a `.gitignore` | 0, 2 (bad name), 4 (exists) |
+| `beak check [PATH...]` | parse, resolve names, type-check (refinements, exhaustiveness), check effects and contracts, and check that the sidecar matches; no formatting requirement | 0, 1, 4 |
+| `beak test [PATH...] [--filter TEXT] [--seed N] [--cases N]` | `check`, then run every example and spec on the reference interpreter with fakes | 0, 1, 4 |
+| `beak build [--target go\|python\|csharp\|all] [--check] [--verify]` | `check` and `test`, then emit `dist/<target>/` for the targets in `beak.toml` (or the one named). Writes nothing unless all pass. `--check` compares instead of writing. `--verify` also runs the emitted tests with the target's own toolchain | 0, 1, 4 |
+| `beak fmt [PATH...] [--check]` | rewrite files to the canonical form and re-attach ids (`sync`). `--check` lists files that would change | 0, 1 (parse error or difference) |
+| `beak edit [FILE\|-]` | apply one edit batch (section 5.4) atomically and print the JSON reply and the file's diagnostics | 0 (applied, clean), 1 (applied, diagnostics), 2, 3 |
+| `beak show [PATH] [--ids] [--node ID] [--effects]` | print the canonical text, or with `--ids` the edit view; the first line is a note `-- src/plan.beak sum 3f9a1c07`. `--node` prints one node and its children. `--effects` prints each function's effects and the module's inferred `needs` | 0, 1, 2 (unknown id) |
+| `beak sync [PATH...]` | re-attach ids after direct text edits (section 5.3) and update the sidecar; lost ids are `W508` | 0, 1 |
+| `beak explain CODE` | the meaning of a diagnostic code: cause, a minimal wrong and right example, the usual fix | 0, 2 |
+| `beak help [TOPIC]` | without a topic, the topic list; `beak help cheatsheet` prints the cheat sheet; other topics: syntax, types, effects, tasks, contracts, examples, edit, errors, commands | 0, 2 |
+| `beak bench [TASK...] [--target T]` | run the benchmark suite (section 16) and print a JSON report of tokens, rounds and pass rates | 0, 1, 4 |
+
+`beak merge BASE OURS THEIRS` (section 5.5) is proposed in addition (open item 9).
+
+## 13. Errors as data
+
+Status: proposed (P4 is decided).
+
+Each diagnostic is one JSON object (with `--json`, one per line):
+
+```json
+{"code":"E301","file":"src/ingest.beak","at":"#1k","msg":"effect db.write used but not declared","expected":"!{db.read,db.write}","got":"!{db.read}","fix":[{"op":"replace","id":"9","text":"fn store_all(rows:List<Reading>)->Result<Tally,Str>!{db.read,db.write}"}],"sum":"3f9a1c07"}
+```
+
+JSON Schema (draft 2020-12):
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Beak diagnostic v1",
+  "type": "object",
+  "required": ["code", "file", "at", "msg"],
+  "additionalProperties": false,
+  "properties": {
+    "code":     {"type": "string", "pattern": "^[EW][0-9]{3}$"},
+    "file":     {"type": "string", "description": "project-relative path"},
+    "at":       {"type": "string", "pattern": "^(#[0-9a-z]{1,3}|[0-9]+:[0-9]+)$",
+                 "description": "node id when the node has one, else line:col"},
+    "msg":      {"type": "string", "description": "one line of plain text"},
+    "expected": {"type": "string"},
+    "got":      {"type": "string"},
+    "fix":      {"type": "array", "items": {"$ref": "#/$defs/op"},
+                 "description": "edit ops (section 5.4), smallest first; apply with beak edit"},
+    "sum":      {"type": "string", "pattern": "^[0-9a-f]{8}$", "description": "checksum the fix applies to"}
+  },
+  "$defs": {
+    "op": {
+      "type": "object",
+      "required": ["op"],
+      "properties": {
+        "op":     {"enum": ["replace", "insert_before", "insert_after", "append", "delete", "move", "rename"]},
+        "id":     {"type": "string"},
+        "text":   {"type": "string"},
+        "before": {"type": "string"},
+        "after":  {"type": "string"},
+        "name":   {"type": "string"}
+      }
+    }
+  }
+}
+```
+
+Rules: codes are stable once released and never change meaning; `msg` is one line; `at` is the node
+id whenever the node has one (parse errors use `line:col`); `expected` and `got` are in Beak text
+form; `fix` is present only when the fix is mechanical, and its ops can go to `beak edit` as they
+are. Codes starting with `W` are warnings and never change the exit code.
+
+**Code ranges:**
+
+| range | area | first codes (proposed) |
+|---|---|---|
+| E1xx | syntax and lexing | E101 tab, E102 `#` in text, E103 indentation, E104 Int literal too large, E105 bad string or interpolation, E106 chained comparison, E107 unexpected token, E108 unclosed bracket, E109 line-ending expression not at end of line |
+| E2xx | names and types | E201 unknown name, E202 type mismatch, E203 refinement on wrong type, E204 literal violates refinement, E205 missing field, E206 unknown field, E207 duplicate definition, E208 type cannot be inferred (add a typed `let`), E209 wrong argument count, E210 unused value, E211 match not exhaustive, E212 `?` in a function of another family, E213 ambiguous case name, E214 lambda or spawn refers to a `var`, E215 table header or row mismatch, E216 table outside an example or spec, E217 assignment to a `let` or parameter, E218 no equality or order for this type, E219 no generator for a spec parameter |
+| E3xx | effects | E301 effect used but not declared, E302 effect outside the module's `needs`, E303 unknown effect, E304 spawned call exceeds the caller's effects, W305 declared effect not used |
+| E4xx | contracts | E401 effectful call in a contract or refinement, E402 contract is not `Bool`, E403 `result` outside `ens`, E404 contract provably false |
+| E5xx | ids and edits | E501 stale checksum, E502 unknown id, E503 merge conflict on a node, E504 edit result does not parse, E505 sidecar missing or corrupt, E506 op not valid for this node kind, W508 ids lost in sync |
+| E6xx | tests and traps | E601 expect failed, E603 spec counterexample, E604 deadlock, E606 result depends on scheduling, E611 overflow, E612 division by zero, E613 `req` failed, E614 `ens` failed, E615 refinement check failed, E616 closed channel, E617 conversion out of range |
+| E7xx | build and emitters | E701 target toolchain missing, E702 `dist/` out of date, E703 file in `dist/` edited by hand, E704 target test failed under `--verify` |
+| E8xx | project | E801 module name differs from file name, E802 invalid `beak.toml`, E803 import cycle, E804 unknown module in `use` |
+| E9xx | internal | E901 internal error |
+
+## 14. Compiler pipeline and IR
+
+Status: decided (the pipeline shape); IR details proposed; the LLM-assisted pass is open.
+
+Source → lexer and parser (grammar.md) → AST with ids from the sidecar → name resolution → type
+check (refinements, exhaustiveness) → effect check → contract rules → lowering to the **IR** →
+reference interpreter or per-target emitter.
+
+**The IR** is target-neutral, typed and small. Every IR node keeps the source node id, so diagnostics
+and target errors can point back to Beak (source maps). Lowering removes all sugar:
+
+- pipelines become calls; field shorthand and lambdas become explicit closures with captured values;
+- string interpolation becomes concatenation of `str` calls;
+- `match` becomes a decision tree on case tags and literals, with guards in order;
+- `?` becomes an explicit test and early return;
+- tables become list and record constructions; `Step.all` becomes a constant list;
+- contract and refinement checks become explicit `check` nodes carrying their trap code;
+- every call carries its effect set; task and channel operations are IR primitives;
+- examples and specs become test cases (inputs, fakes, expectations).
+
+The IR is deterministic in content and order (declarations sorted as in the source). The **reference
+interpreter** runs the IR and defines the semantics; every target is differentially tested against
+it.
+
+**LLM-assisted pass** (open): the deterministic core decides all semantics. An optional LLM pass may
+choose idiomatic names and library mappings in generated code; its result is pinned in `.beak/` and
+`dist/` so rebuilds are byte-identical, and it can never change behavior (the conformance suite must
+still pass).
+
+## 15. Emitters
+
+Status: proposed.
+
+An emitter turns the IR into target source. Interface, in Go:
+
+```go
+type Emitter interface {
+    Target() string                               // "go", "python", "csharp"
+    Prelude(cfg Config) []File                    // the runtime the generated code imports
+    Emit(prog *ir.Program, cfg Config) ([]File, error)
+}
+
+type File struct {
+    Path string // relative to dist/<target>/
+    Data []byte
+}
+```
+
+- **Inputs**: the whole checked IR program and the target section of `beak.toml`. `Emit` is a pure
+  function: no file, clock, network or random access, and no map-order dependence.
+- **Outputs**: files under `dist/<target>/`: one target module per Beak module, the prelude, the
+  examples and specs as target tests, and a source map (`beak.map`) from target lines to Beak node
+  ids. Each file starts with the "DO NOT EDIT" header. Name mapping is deterministic; target keywords
+  are escaped by a fixed rule.
+- **Prelude**: the per-target runtime (numeric semantics of section 7, ordinal strings, sorted maps,
+  channels, traps, JSON, fakes). It is versioned with the toolchain and emitted into `dist/`, so the
+  generated code has no dependency outside the target's standard library and test tool (proposed).
+- **Conformance**: a target is done when (1) every example and spec of the conformance suite
+  (`examples/`, `tests/`, the benchmark) passes under `beak build --verify` with the same results as
+  the reference interpreter, (2) building twice gives byte-identical `dist/`, and (3) generated code
+  passes the target's standard formatter and vet/lint step unchanged.
+
+## 16. Teaching cost and benchmark
+
+Status: decided (method); tasks proposed.
+
+- **Cheat sheet**: [docs/cheatsheet.md](docs/cheatsheet.md) is all an agent needs to write Beak; the
+  budget is about 1.2k tokens (measured with `docs/experiments/syntax/tools/count_tokens.py`, an
+  offline proxy). More is fetched on demand (`beak help`, `beak explain`), and errors act as lessons.
+  Measure: give an agent only the cheat sheet, run the benchmark, track pass rate against sheet size.
+- **Benchmark**: generic tasks invented from scratch with synthetic data and invented names, of
+  rising difficulty: (1) group and summarize event records per order; (2) normalize and compare
+  structured text headers; (3) rule-based price lookup per supplier; (4) a JSON ingest handler with
+  idempotency by key; (5) a retry state machine; (6) diffing desired against current key sets;
+  (7) a worker-pool fan-out and fan-in. Metrics per task and target: tokens written and read,
+  compile/test rounds, first-pass rate, final pass rate, bug classes caught before run. Baseline: the
+  same task written directly in Go, Python and C# by the same agent.
+
+## 17. License
+
+Status: decided. Apache-2.0, see `LICENSE` and `NOTICE`. Whether new target emitters need a DCO is
+open (item 12).
+
+## 18. Milestones
+
+Status: proposed.
+
+- **M0** (done): repo basics, syntax experiment (`docs/experiments/syntax/`), decisions D1 to D9,
+  this spec v0.2, the grammar, the cheat sheet and the examples.
+- **M1**: in Go: lexer, parser, AST, canonical formatter (`beak fmt`), id sidecar (`beak show --ids`,
+  `beak sync`). Done when every file in `examples/` parses and formats to itself.
+- **M2**: name resolution, type checker (refinements, exhaustiveness), effects, contract rules,
+  errors as data, `beak check`, `beak explain`.
+- **M3**: IR, reference interpreter, `beak test` (examples, specs, fakes, seeded scheduler), first
+  benchmark tasks.
+- **M4**: Python emitter and prelude. **M5**: Go emitter. **M6**: C# emitter; conformance suite
+  passing on all three.
+- **M7**: `beak edit`, `beak merge`, `beak help`, cheat-sheet teaching-cost measurement.
+- **M8**: full benchmark run against plain Go, Python and C#; write up the results.
+- **M9**: interop (calling target libraries and being called by them), more targets.
+
+## 19. Open items
+
+Status: open. Each is a question for the owner, most important first; the spec text uses the
+proposed answer until it is decided.
+
+1. **Structured concurrency and `select`.** Should a function always wait for every task it spawned
+   before returning (proposed: yes)? Is `select` in v1 at all (proposed: `recv` arms, source-order
+   priority, `else`; no send arms, no timeouts), given D1's "maps cleanly to all three" rule?
+2. **Traps in production.** Overflow, division by zero and failed contracts stop the program (D3 plus
+   "no exceptions"). Should generated code keep contract and refinement checks on by default
+   (proposed: yes, `contracts=false` strips them)? Should an example be able to expect a trap
+   (proposed: not in v1)?
+3. **Refinement checks.** When a plain `Int` flows into `Int{>=0}`, insert a runtime check that traps
+   (proposed), or require an explicit check that returns `Result`?
+4. **No explicit type arguments in expressions.** `json.decode<List<Reading>>(s)` from the
+   experiment is gone; agents write `let rows:Result<List<Reading>,Str> =json.decode(s)`. Is the
+   extra annotation acceptable for an LL(1) parser?
+5. **Numeric and text edge cases (D3).** `Dec`: 28 significant digits, no `/`, `div(a,b,places)`
+   half to even? `Float` text: shortest round-trip with the thresholds of section 7.5? `Str`: no
+   normalization? There is no `s[i]` index operator (only `at`); is that what D3 meant by "indexed
+   by code point"?
+6. **Tables (D9, "to be validated").** `Event[order,step,at]` plus rows, only in `given` and
+   `expect`. Run a guess test before freezing it?
+7. **`ens` on `Result`/`Opt` returns.** `result` is the `Ok`/`Some` value and the contract holds on
+   `Err`/`None` (proposed). Or should `ens` see the whole `Result`?
+8. **Canonical format details (D6).** Pipelines break at 3+ stages; enums with payloads go one case
+   per line; no line-width limit; a space before `=` after a closing `>` (`let m:Map<Str,Int> ={}`).
+   Agreed?
+9. **Merges need a command.** D2/D5 promise node-level merges, which needs `beak merge` as a git
+   merge driver; it is not in the command list. Add it (proposed for M7)?
+10. **Effects.** The fixed v1 set (`fs db http clock random env log task`, with `.read`/`.write`
+    children), blocking effects driving async in Python and C#, and no effect polymorphism for user
+    higher-order functions. Agreed?
+11. **`intent` on functions.** D7 says intent strings describe modules and functions. Required on
+    modules; should it be required on every function, or only on non-private ones?
+12. **Carried over from v0.1:** how target compiler and runtime errors map back to ids (the IR keeps
+    ids and `beak.map` is proposed); whether `dist/` includes project scaffolding (`go.mod`,
+    `pyproject.toml`, `.csproj`); versioning and compatibility promises for the language and the
+    generated output; the scope and pinning of the LLM-assisted pass; a DCO for emitter contributions.
