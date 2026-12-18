@@ -398,7 +398,7 @@ type Binary struct {
 
 // Cond is an inline `if c then a else b` whose branches need no statements.
 type Cond struct {
-	T          *Type
+	T         *Type
 	C, Th, El Expr
 }
 
