@@ -252,7 +252,7 @@ func markAfter(ns []Note) []Note {
 // readNote reads "--" to the end of the line (not including the line break).
 func (l *Lexer) readNote() Note {
 	start := l.pos()
-	for l.off < l.end && l.src[l.off] != '\n' {
+	for l.off < l.end && l.src[l.off] != '\n' && !(l.src[l.off] == '\r' && l.peek(1) == '\n') {
 		l.advAny()
 	}
 	text := strings.TrimRight(l.src[start.Off:l.off], " \r\t")
@@ -269,6 +269,8 @@ func (l *Lexer) lineStart() bool {
 			c := l.src[l.off]
 			if c == ' ' {
 				indent++
+			} else if c == '\r' && l.peek(1) != '\n' {
+				// a lone carriage return is whitespace; it does not count as indentation
 			} else if c == '\t' {
 				if !tabbed {
 					l.errorf("E101", l.pos(), "tab character in indentation (indent with 2 spaces)")
