@@ -52,3 +52,18 @@ func TestExamplesTypeCheck(t *testing.T) {
 		}
 	}
 }
+
+// TestModuleFileName: a module must be named like its file (E801), and two files may not
+// define one module (E207).
+func TestModuleFileName(t *testing.T) {
+	src := "module orders\n  intent \"Orders\"\n"
+	tree, _ := parser.ParseFile("src/order.beak", src)
+	tree2, _ := parser.ParseFile("lib/orders.beak", src)
+	infos := Check([]*File{{Name: "src/order.beak", Src: src, AST: tree}, {Name: "lib/orders.beak", Src: src, AST: tree2}})
+	if got := codes(infos[0]); got != "E801 " {
+		t.Errorf("file name: got %q", got)
+	}
+	if got := codes(infos[1]); got != "E207 " {
+		t.Errorf("duplicate module: got %q", got)
+	}
+}

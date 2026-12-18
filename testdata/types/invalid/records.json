@@ -1,6 +1,9 @@
 {"code":"E205","file":"invalid/records.beak","at":"#c","msg":"Box is missing field(s) height","expected":"width,height","got":"height"}
-{"code":"E206","file":"invalid/records.beak","at":"#e","msg":"Box has no field heigth (did you mean height?)","expected":"height","got":"heigth","fix":[{"op":"replace","id":"e","text":"Box{width:1,height:2}"}],"sum":"66ff2429"}
+{"code":"E206","file":"invalid/records.beak","at":"#e","msg":"Box has no field heigth (did you mean height?)","expected":"height","got":"heigth","fix":[{"op":"replace","id":"e","text":"Box{width:1,height:2}"}],"sum":"c307c0e6"}
 {"code":"E207","file":"invalid/records.beak","at":"#g","msg":"field width is given twice","got":"width"}
 {"code":"E202","file":"invalid/records.beak","at":"#i","msg":"Shape is not a record type","expected":"a record type","got":"Shape"}
 {"code":"E206","file":"invalid/records.beak","at":"#k","msg":"field side is not in every case of Shape with the same type","got":"side"}
 {"code":"E206","file":"invalid/records.beak","at":"#o","msg":"Int has no fields (.size)","got":"size"}
+{"code":"E206","file":"invalid/records.beak","at":"#q","msg":"List<Int> has no method len: Beak has functions, not methods; write xs|>len","expected":"xs|>len","got":".len(...)","fix":[{"op":"replace","id":"q","text":"xs|>len"}],"sum":"c307c0e6"}
+{"code":"E206","file":"invalid/records.beak","at":"#s","msg":"List<Int> has no method map: Beak has functions, not methods; write xs|>map(x=>x+1)","expected":"xs|>map(x=>x+1)","got":".map(...)","fix":[{"op":"replace","id":"s","text":"xs|>map(x=>x+1)"}],"sum":"c307c0e6"}
+{"code":"E206","file":"invalid/records.beak","at":"#u","msg":"Str has no field len: Beak has functions, not methods; write s|>len","expected":"s|>len","got":".len","fix":[{"op":"replace","id":"u","text":"s|>len"}],"sum":"c307c0e6"}

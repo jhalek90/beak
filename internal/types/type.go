@@ -128,6 +128,15 @@ func (d *TypeDecl) caseNamed(n string) *CaseInfo {
 	return nil
 }
 
+func (c *CaseInfo) fieldNamed(n string) *FieldInfo {
+	for _, f := range c.Fields {
+		if f.Name == n {
+			return f
+		}
+	}
+	return nil
+}
+
 func (d *TypeDecl) field(n string) *FieldInfo {
 	for _, f := range d.Fields {
 		if f.Name == n {

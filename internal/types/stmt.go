@@ -395,8 +395,11 @@ func (c *fnCtx) ifExpr(x *ast.If, want *Type, value bool) *Type {
 		c.r.report("E202", x, "an else block", "", nil, "an if used as a value needs an else block")
 		return tErr
 	}
-	if !value || res == nil {
+	if !value {
 		return tUnit
+	}
+	if res == nil {
+		return tNever
 	}
 	return res
 }
@@ -452,8 +455,11 @@ func (c *fnCtx) selectStmt(s *ast.Select, want *Type, value bool) *Type {
 		c.shut()
 		c.r.pop()
 	}
-	if !value || res == nil {
+	if !value {
 		return tUnit
+	}
+	if res == nil {
+		return tNever
 	}
 	return res
 }

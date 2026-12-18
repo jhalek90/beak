@@ -31,3 +31,12 @@ fn _name(s:Shape)->Str
 
 fn _scalar(n:Int)->Int
   n.size
+
+fn _method(xs:List<Int>)->Int
+  xs.len()
+
+fn _method_args(xs:List<Int>)->List<Int>
+  xs.map(x=>x+1)
+
+fn _len_field(s:Str)->Int
+  s.len

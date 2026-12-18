@@ -551,6 +551,25 @@ func (c *fnCtx) callExpr(x *ast.Call, hint *Type) *Type {
 			return c.call(x, id.Name+"."+fn.Name, sigs, nil, nil, x.Args)
 		}
 	}
+	if sel, ok := x.Fn.(*ast.Selector); ok && len(c.fnsNamed(sel.Name)) > 0 {
+		// method-call style xs.map(f): Beak has no methods; suggest the pipe xs|>map(f)
+		if xt := resolve(c.infer(sel.X, nil)); !hasField(xt, sel.Name) {
+			c.inferAll(x.Args)
+			var args []string
+			for _, a := range x.Args {
+				args = append(args, c.r.src(a))
+			}
+			repl := c.r.src(sel.X) + "|>" + sel.Name
+			if len(args) > 0 {
+				repl += "(" + strings.Join(args, ",") + ")"
+			}
+			if xt.Kind != KErr {
+				c.r.report("E206", sel, repl, "."+sel.Name+"(...)", c.r.fixReplace(x, repl),
+					"%s has no method %s: Beak has functions, not methods; write %s", xt.String(), sel.Name, repl)
+			}
+			return tErr
+		}
+	}
 	ft := resolve(c.infer(x.Fn, nil))
 	switch ft.Kind {
 	case KFn:
@@ -792,8 +811,28 @@ func (c *fnCtx) field(at ast.Node, t *Type, name string) *Type {
 		}
 		return tErr
 	}
+	if len(c.fnsNamed(name)) > 0 {
+		if sel, ok := at.(*ast.Selector); ok {
+			repl := c.r.src(sel.X) + "|>" + name
+			c.r.report("E206", at, repl, "."+name, c.r.fixReplace(at, repl),
+				"%s has no field %s: Beak has functions, not methods; write %s", t.String(), name, repl)
+			return tErr
+		}
+	}
 	c.r.report("E206", at, "", name, nil, "%s has no fields (.%s)", t.String(), name)
 	return tErr
+}
+
+// hasField reports whether a value of type t has a field of that name.
+func hasField(t *Type, name string) bool {
+	t = resolve(t)
+	if t.Kind != KNamed {
+		return false
+	}
+	if t.Decl.Enum {
+		return name == "name" || (len(t.Decl.Cases) > 0 && t.Decl.Cases[0].fieldNamed(name) != nil)
+	}
+	return t.Decl.field(name) != nil
 }
 
 // ---- operators ----
