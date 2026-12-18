@@ -221,3 +221,39 @@ func checkCoverage(src string) string {
 	}
 	return ""
 }
+
+// FuzzLex checks lexer invariants on any input: no panic, tokens in order and inside the input,
+// a final EOF, and nothing but whitespace left uncovered by tokens and notes.
+// Run: go test ./internal/lexer -run '^$' -fuzz FuzzLex -fuzztime 60s
+func FuzzLex(f *testing.F) {
+	files, _ := filepath.Glob("../../examples/*.beak")
+	more, _ := filepath.Glob("../../testdata/*/*.beak")
+	for _, name := range append(files, more...) {
+		if src, err := os.ReadFile(name); err == nil {
+			f.Add(string(src))
+		}
+	}
+	f.Add("let s=r\"\"\"\n  a\n  \"\"\" -- n\n\"{x}{{\\u{41}\"")
+	f.Fuzz(func(t *testing.T, src string) {
+		var dl diag.List
+		toks := Lex(src, &dl)
+		if len(toks) == 0 || toks[len(toks)-1].Kind != EOF {
+			t.Fatal("no final EOF")
+		}
+		prev := 0
+		for _, tk := range toks {
+			if tk.Pos.Off < prev || tk.End < tk.Pos.Off || tk.End > len(src) {
+				t.Fatalf("token %s at %d..%d out of order or range (prev end %d, len %d)", tk.Kind, tk.Pos.Off, tk.End, prev, len(src))
+			}
+			if tk.Pos.Line < 1 || tk.Pos.Col < 1 {
+				t.Fatalf("bad position %s", tk.Pos)
+			}
+			if tk.End > tk.Pos.Off {
+				prev = tk.End
+			}
+		}
+		if msg := checkCoverage(src); msg != "" && dl.Errors() == 0 {
+			t.Fatalf("%s in a file without errors", msg)
+		}
+	})
+}

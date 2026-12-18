@@ -18,6 +18,12 @@
   (enum Tree <T> block
     (case Leaf)
     (case Node (left Tree<T>) (value T) (right Tree<T>)))
+  (fn first <T>
+    (params (xs List<T>) (f Fn(T)->Bool))
+    (ret Opt<T>)
+    (intent "Type parameters and a function-typed parameter")
+    (body
+      (expr (|> (|> xs (filter f)) head))))
   (fn _helper
     (params (x Int))
     (ret Int)
