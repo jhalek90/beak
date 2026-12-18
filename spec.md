@@ -731,7 +731,7 @@ Status: proposed.
 ## 19. Open items
 
 Status: items 21 to 51 are decided (D11, 2026-12-18); items 52 to 60 are open (found in M4a);
-items 61 to 68 are open (found in M4b);
+items 61 to 68 are open (found in M4b); item 69 records a fix from the pre-M5 review;
 items 1 to 20 are as marked. On 2026-12-17 the
 owner accepted the proposed answers to the twelve open items of the first v0.2 draft; they are
 decision D10 in [docs/decisions.md](docs/decisions.md) and are written into the sections above.
@@ -992,3 +992,8 @@ the behavior described here until the owner decides; details in
 68. **`beak build --verify`** (section 13) is not implemented; M4b added `beak test --target
     python` (runs the generated unittest tests, prints `beak test`'s summary) instead. Proposed:
     replace `--verify` with `beak test --target T` in the command table.
+69. **IR: a `given` fake names its effect** (bug fix, pre-M5 review). A repeated `given
+    clock=...`, or a `given` after a `forall` of the same name, is lowered to a renamed local
+    (`clock_2`), and the Python emitter installed the fake under the local's name, so the
+    interpreter passed and Python failed. `Let.Fake` is now the effect module (docs/ir.md);
+    conformance program `fake_given_twice`. Recorded for the Go and C# emitters.
