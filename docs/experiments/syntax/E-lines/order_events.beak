@@ -1,0 +1,122 @@
+module order_events #fo3r
+intent "Group order events and give each order a verdict"
+needs none
+
+enum Step #u6xp
+  case Placed
+  case Packed
+  case Shipped
+  case Delivered
+end
+
+record Event #wund
+  field order Str minlen 1
+  field step Step
+  field at Int min 0
+end
+
+enum Verdict #sf3j
+  case Complete
+  case Missing steps List Step
+  case Duplicates steps List Step
+end
+
+record Report #jls4
+  field order Str
+  field verdict Verdict
+  field events Int min 1
+end
+
+fn verdict #jwsz
+  intent "Duplicates win over missing steps"
+  param steps List Step
+  returns Verdict
+  effects none
+  var dups = list #qtdu
+  var missing = list #bd8c
+  let every = all Step #aan9
+  for s in every #c2tf
+    let n = call count steps s #wd5m
+    let one = list s #ezq3
+    if n > 1 #eb5m
+      set dups = dups + one #em8q
+    elif n == 0
+      set missing = missing + one #odbh
+    end
+  end
+  let nd = call len dups #gdut
+  if nd > 0 #aftv
+    return Duplicates dups #tqzo
+  end
+  let nm = call len missing #fz0t
+  if nm > 0 #yr6q
+    return Missing missing #gx94
+  end
+  return Complete #ikbc
+end
+
+fn to_report #de4p
+  intent "Build the report for one order's events"
+  param order Str
+  param evs List Event
+  returns Report
+  effects none
+  let steps = call map evs .step #zdgb
+  let v = call verdict steps #jivd
+  let n = call len evs #m5oy
+  return new Report order order verdict v events n #ogfp
+end
+
+fn fits #tjvp
+  intent "Contract helper: no more reports than events"
+  param reports List Report
+  param events List Event
+  returns Bool
+  effects none
+  let a = call len reports #nv7z
+  let b = call len events #mf70
+  return a <= b #x05a
+end
+
+fn summarize #osv7
+  intent "One report per order, sorted by order"
+  param events List Event
+  returns List Report
+  effects none
+  ens call fits result events #lv6s
+  let reports = pipe events #v4vf
+    group_by .order
+    map to_report
+  end
+  return reports #n74x
+end
+
+example "complete and missing" #sf90
+  given e1 = new Event order "ORD-1001" step Placed at 10 #su71
+  given e2 = new Event order "ORD-1002" step Placed at 12 #le1o
+  given e3 = new Event order "ORD-1001" step Packed at 20 #hiaf
+  given e4 = new Event order "ORD-1001" step Shipped at 30 #y3cb
+  given e5 = new Event order "ORD-1002" step Packed at 31 #nt2n
+  given e6 = new Event order "ORD-1001" step Delivered at 40 #eo1p
+  given evs = list e1 e2 e3 e4 e5 e6 #ybs4
+  given r1 = new Report order "ORD-1001" verdict Complete events 4 #wob1
+  given ms = list Shipped Delivered #g75e
+  given v2 = Missing ms #gr1z
+  given r2 = new Report order "ORD-1002" verdict v2 events 2 #syy9
+  given want = list r1 r2 #pp2j
+  let got = call summarize evs #xx5m
+  expect got == want #axf6
+end
+
+example "duplicates win" #ivim
+  given e1 = new Event order "ORD-1003" step Placed at 1 #fumr
+  given e2 = new Event order "ORD-1003" step Placed at 2 #he2m
+  given e3 = new Event order "ORD-1003" step Packed at 3 #ulw2
+  given evs = list e1 e2 e3 #p1by
+  given ds = list Placed #s6nh
+  given v = Duplicates ds #a2j1
+  given r = new Report order "ORD-1003" verdict v events 3 #y2ou
+  given want = list r #tldv
+  let got = call summarize evs #rp1x
+  expect got == want #bamp
+end

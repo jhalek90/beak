@@ -1,0 +1,93 @@
+module ingest #zve9
+intent "Accept sensor readings as JSON and store each key once"
+needs http db.read db.write
+
+record Reading #risy
+  field key Str len 1 64
+  field sensor Str minlen 1
+  field value Float
+  field at Int min 0
+end
+
+record Tally #qbdl
+  field written Int min 0
+  field skipped Int min 0
+end
+
+fn tally_matches #shtm
+  intent "Contract helper: every reading was written or skipped"
+  param t Tally
+  param rows List Reading
+  returns Bool
+  effects none
+  let done = t.written + t.skipped #d0g5
+  let n = call len rows #znhm
+  return done == n #v0iw
+end
+
+fn store_all #o8kk
+  intent "Insert readings whose key is new; count the rest as skipped"
+  param rows List Reading
+  returns Result Tally Str
+  effects db.read db.write
+  ens call tally_matches result rows #d2k7
+  var written = 0 #zq01
+  var skipped = 0 #d11w
+  for r in rows #rma5
+    let known = try call db.has "readings" r.key #fa51
+    if known #sttg
+      set skipped = skipped + 1 #fcki
+    else
+      do try call db.insert "readings" r.key r #gtio
+      set written = written + 1 #i5q0
+    end
+  end
+  let t = new Tally written written skipped skipped #skrr
+  return Ok t #snag
+end
+
+fn handle #i1jm
+  intent "POST a JSON array of readings; reply with written and skipped counts"
+  param request Request
+  returns Response
+  effects http db.read db.write
+  if request.method != "POST" #nqbx
+    let e = dict "error" "method not allowed" #khmb
+    return call http.reply 405 e #ylof
+  end
+  let parsed = call json.decode List Reading request.body #inwg
+  match parsed #d0t0
+    case Err msg #xyca
+      let e = dict "error" msg #moxd
+      return call http.reply 400 e #pk3h
+    case Ok rows #vn5n
+      let stored = call store_all rows #qx4t
+      match stored #wzaj
+        case Ok t #udoh
+          return call http.reply 200 t #tj57
+        case Err msg #w57d
+          let e = dict "error" msg #wd3y
+          return call http.reply 500 e #taia
+      end
+  end
+end
+
+example "new keys are written" #m1gr
+  given db = call memdb "readings" #qn0g
+  given body = "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},{\"key\":\"k2\",\"sensor\":\"s1\",\"value\":2.0,\"at\":20}]" #zlgr
+  given rq = new Request method "POST" body body #osdr
+  given t = new Tally written 2 skipped 0 #o2sz
+  given want = call http.reply 200 t #yfw8
+  let got = call handle rq #mxbv
+  expect got == want #f4sn
+end
+
+example "known keys are skipped" #myf9
+  given db = call memdb "readings" "k1" #kuff
+  given body = "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},{\"key\":\"k3\",\"sensor\":\"s2\",\"value\":0.5,\"at\":30}]" #bfq0
+  given rq = new Request method "POST" body body #zu5h
+  given t = new Tally written 1 skipped 1 #spfq
+  given want = call http.reply 200 t #jnm8
+  let got = call handle rq #qd47
+  expect got == want #tg1g
+end

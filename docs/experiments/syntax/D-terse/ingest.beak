@@ -1,0 +1,34 @@
+@ingest "Accept sensor readings as JSON and store each key once" !{http,db.read,db.write} #zve9
+$Reading{key:S{1..64},sensor:S{>=1},value:F,at:I{>=0}} #risy
+$Tally{written:I{>=0},skipped:I{>=0}} #qbdl
+
+&store_all(rows:[Reading])Tally!S!{db.read,db.write} "Insert readings whose key is new; count the rest as skipped" #shtm
+  > $r.written+$r.skipped==len(rows) #d0g5
+  ~t=Tally{written:0,skipped:0} #znhm
+  *r:rows #v0iw
+    ?db.has("readings",r.key)? #o8kk
+      t:=Tally{written:t.written,skipped:t.skipped+1} #d2k7
+    :
+      db.insert("readings",r.key,r)? #zq01
+      t:=Tally{written:t.written+1,skipped:t.skipped} #d11w
+  Ok(t) #rma5
+
+&handle(request:Request)Response!{http,db.read,db.write} "POST a JSON array of readings; reply with written and skipped counts" #fa51
+  ?request.method!="POST" #sttg
+    ^http.reply(405,{"error":"method not allowed"}) #fcki
+  ??json.decode<[Reading]>(request.body) #gtio
+    Err(msg)->http.reply(400,{"error":msg}) #i5q0
+    Ok(rows)-> #skrr
+      ??store_all(rows) #snag
+        Ok(t)->http.reply(200,t) #i1jm
+        Err(msg)->http.reply(500,{"error":msg}) #nqbx
+
+=:"new keys are written" #khmb
+  db=memdb({"readings":[]}) #ylof
+  body="[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},{\"key\":\"k2\",\"sensor\":\"s1\",\"value\":2.0,\"at\":20}]" #inwg
+  =handle(Request{method:"POST",body})==http.reply(200,Tally{written:2,skipped:0}) #d0t0
+
+=:"known keys are skipped" #xyca
+  db=memdb({"readings":["k1"]}) #moxd
+  body="[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},{\"key\":\"k3\",\"sensor\":\"s2\",\"value\":0.5,\"at\":30}]" #pk3h
+  =handle(Request{method:"POST",body})==http.reply(200,Tally{written:1,skipped:1}) #vn5n

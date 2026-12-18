@@ -1,0 +1,32 @@
+module plan #nmmh
+  intent "Diff desired bin quantities against current ones and emit a plan"
+  needs none
+
+enum Action = Create(key: Str, qty: Int{>=0}) | Update(key: Str, from: Int{>=0}, to: Int{>=0}) | Delete(key: Str) #mf8f
+
+fn plan(desired: Map<Str, Int{>=0}>, current: Map<Str, Int{>=0}>) -> List<Action> #ivcs
+  intent "Create, update or delete so current becomes desired, sorted by key"
+  ens len(result) <= len(desired) + len(current) #zncp
+  let changes = desired #s4yb
+    |> filter((k, q) => get(current, k) != Some(q))
+    |> map((k, q) => match get(current, k)
+         Some(old) -> Update(k, old, q)
+         None -> Create(k, q))
+  let removals = current |> filter((k, _) => not contains(keys(desired), k)) |> map((k, _) => Delete(k)) #mp6x
+  changes + removals |> sort_by(.key) #ovkw
+
+fn counts(actions: List<Action>) -> Str #qqy7
+  intent "One-line summary of a plan"
+  let c = actions |> filter(a => a is Create) |> len #xef4
+  let u = actions |> filter(a => a is Update) |> len #omkh
+  let d = actions |> filter(a => a is Delete) |> len #rrtn
+  "create={c} update={u} delete={d}" #c9zw
+
+example "create, update and delete" #rv7h
+  given desired = {"A1": 5, "B2": 3, "C3": 0} #mkl5
+  given current = {"B2": 3, "C3": 2, "D4": 1} #wtzu
+  expect plan(desired, current) == [Create("A1", 5), Update("C3", 2, 0), Delete("D4")] #wkm1
+
+example "summary line" #gbf2
+  given actions = [Create("A1", 5), Update("C3", 2, 0), Delete("D4")] #hfv4
+  expect counts(actions) == "create=1 update=1 delete=1" #yyrc

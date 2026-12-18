@@ -1,0 +1,25 @@
+@plan "Diff desired bin quantities against current ones and emit a plan" !{} #nmmh
+%Action=Create(key:S,qty:I{>=0})|Update(key:S,from:I{>=0},to:I{>=0})|Delete(key:S) #mf8f
+
+&plan(desired:{S:I{>=0}},current:{S:I{>=0}})[Action] "Create, update or delete so current becomes desired, sorted by key" #ivcs
+  > len($r)<=len(desired)+len(current) #zncp
+  changes=desired|filter(\(k,q)->get(current,k)!=Some(q))|map(\(k,q)->??get(current,k) #s4yb
+    Some(old)->Update(k,old,q)
+    None->Create(k,q))
+  removals=current|filter(\(k,_)->!contains(keys(desired),k))|map(\(k,_)->Delete(k)) #mp6x
+  changes+removals|sort_by(.key) #ovkw
+
+&counts(actions:[Action])S "One-line summary of a plan" #qqy7
+  c=actions|filter(\a->a~Create)|len #xef4
+  u=actions|filter(\a->a~Update)|len #omkh
+  d=actions|filter(\a->a~Delete)|len #rrtn
+  "create={c} update={u} delete={d}" #c9zw
+
+=:"create, update and delete" #rv7h
+  desired={"A1":5,"B2":3,"C3":0} #mkl5
+  current={"B2":3,"C3":2,"D4":1} #wtzu
+  =plan(desired,current)==[Create("A1",5),Update("C3",2,0),Delete("D4")] #wkm1
+
+=:"summary line" #gbf2
+  actions=[Create("A1",5),Update("C3",2,0),Delete("D4")] #hfv4
+  =counts(actions)=="create=1 update=1 delete=1" #yyrc
