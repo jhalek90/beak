@@ -216,8 +216,9 @@ type If struct {
 	Else []Stmt
 }
 
-// Match tries the arms in order on the subjects (atoms: locals or literals); exactly one arm
-// runs (the checker proved exhaustiveness).
+// Match tries the arms in order on the subjects; exactly one arm runs (the checker proved
+// exhaustiveness). Subjects are any expressions (calls, trapping arithmetic) and are evaluated
+// once, left to right, before the first arm is tried.
 type Match struct {
 	Src      Src
 	Subjects []Expr
