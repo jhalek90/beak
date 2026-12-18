@@ -28,6 +28,17 @@ type Result struct {
 	Forall map[*ast.SpecDecl]int
 	// InString marks lines whose end lies inside a multi-line raw string.
 	InString map[int]bool
+	// Inline holds the nodes that share a line with others but carry an id of their own: the
+	// cases of a one-line enum and the arms of an inline match.
+	Inline map[ast.Node]Inline
+}
+
+// Inline is where an inline node sits: its line range and its own text, written as it would
+// stand on a line of its own (a case as "|Red", an arm as "Some(v)->v"), so a node keeps its
+// fingerprint when it moves between the inline and the block form.
+type Inline struct {
+	Range
+	Text string
 }
 
 // LineCount gives the number of lines in Text.
@@ -39,6 +50,7 @@ func File(f *ast.File) *Result {
 		Lines:    map[ast.Node]Range{},
 		Forall:   map[*ast.SpecDecl]int{},
 		InString: map[int]bool{},
+		Inline:   map[ast.Node]Inline{},
 	}}
 	p.file(f)
 	p.closeLine()
@@ -148,6 +160,19 @@ func (p *printer) node(n ast.Node, ind int, body func()) {
 	}
 }
 
+// inline prints an inline node and records its place and text (prefix, then what body prints).
+func (p *printer) inline(n ast.Node, prefix string, body func()) {
+	first, start := len(p.lines), p.cur.Len()
+	body()
+	var text string
+	if len(p.lines) == first {
+		text = p.cur.String()[start:]
+	} else {
+		text = p.lines[first][start:] // a raw block string inside: its first line
+	}
+	p.res.Inline[n] = Inline{Range{first, len(p.lines)}, prefix + strings.TrimLeft(text, " ")}
+}
+
 func (p *printer) note(n ast.Note, ind int) {
 	p.openLine(ind)
 	p.cur.WriteString(strings.TrimRight(n.Text, " \t\r"))
@@ -247,7 +272,7 @@ func (p *printer) decl(d ast.Decl) {
 					if i > 0 {
 						p.w("|")
 					}
-					p.enumCase(c)
+					p.inline(c, "|", func() { p.enumCase(c) })
 				}
 				return
 			}
@@ -959,8 +984,10 @@ func (p *printer) matchExpr(x *ast.Match) {
 	if x.Inline {
 		for i, a := range x.Arms {
 			p.w("|")
-			p.armHead(a, true)
-			p.subBar(a.Value, 1, i < len(x.Arms)-1)
+			p.inline(a, "", func() {
+				p.armHead(a, true)
+				p.subBar(a.Value, 1, i < len(x.Arms)-1)
+			})
 		}
 		return
 	}
@@ -1061,7 +1088,7 @@ func (p *printer) str(s *ast.StrLit) {
 
 // Expr formats one expression on its own (one line unless it holds a line-ending expression).
 func Expr(x ast.Expr) string {
-	p := &printer{res: &Result{Lines: map[ast.Node]Range{}, Forall: map[*ast.SpecDecl]int{}, InString: map[int]bool{}}}
+	p := &printer{res: &Result{Lines: map[ast.Node]Range{}, Forall: map[*ast.SpecDecl]int{}, InString: map[int]bool{}, Inline: map[ast.Node]Inline{}}}
 	p.openLine(0)
 	p.sub(x, 1)
 	p.closeLine()

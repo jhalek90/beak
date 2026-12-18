@@ -3,7 +3,8 @@ Beak edit protocol
 Node ids live in the committed sidecar .beak/ids/, not in the text; never edit it by hand.
 
   beak show --ids FILE     edit view: " #id" on the first line of every node, and a first
-                           line "-- FILE sum CHECKSUM"
+                           line "-- FILE sum CHECKSUM". Inline enum cases and match arms
+                           share a line: "enum E=A|B #2 #3 #4" is the enum #2, cases #3 #4
   beak edit < batch.json   apply a batch by id; prints {"file","sum","new_ids","lost"}
 
 A batch:
@@ -14,7 +15,8 @@ A batch:
 
 Ops: replace, insert_before, insert_after, delete (append, move, rename come later). Text is
 Beak at indentation 0. The batch is atomic: a stale sum (E501), unknown id (E502), a result
-that does not parse (E504) or overlapping ops (E506) change nothing (exit 3). Untouched nodes
+that does not parse (E504), overlapping ops or an op on an inline case or arm (E506; replace
+its line's node instead) change nothing (exit 3). Untouched nodes
 keep their ids; new nodes get fresh ids; ids are never reused. Use the new sum next time.
 
 After editing the text directly instead, run beak sync: it re-attaches ids by structure and
