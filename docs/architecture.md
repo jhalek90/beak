@@ -1,0 +1,88 @@
+# Toolchain architecture (M1a)
+
+The `beak` toolchain is written in Go, standard library only. In milestone M1a it reads `.beak`
+files, builds a syntax tree and reports syntax errors as data. Later milestones add the
+formatter and id sidecar (M1b), name resolution and type checking (M2), and so on (spec.md
+section 18).
+
+## Packages
+
+| package | job |
+|---|---|
+| `cmd/beak` | the CLI: `check`, `explain`, `help`, `--version`; argument handling and exit codes |
+| `internal/lexer` | source text to tokens: layout tokens, literals, string parts, attached notes |
+| `internal/parser` | tokens to an `ast.File`, with error recovery; never panics |
+| `internal/ast` | node types, spans, id slots, notes; `Dump` prints the stable S-expression form |
+| `internal/diag` | the `Diagnostic` type, its text and JSON forms, the per-file `List`, the code table |
+| `internal/help` | `beak help` pages, embedded with `go:embed` |
+
+## Data flow
+
+```
+file bytes
+  -> lexer.Lex            []Token (+ diagnostics E101-E105, E107, E108)
+  -> parser               *ast.File (+ diagnostics E103-E109, E202)
+  -> diag.List            sorted by position, at most 50 errors per file
+  -> cmd/beak             text lines or JSON lines on stdout, exit code
+```
+
+**Lexer.** One pass over the bytes, no regular expressions. It emits `NEWLINE`, `INDENT` and
+`DEDENT` like Python's tokenizer (grammar.md section 2.6): blank and note-only lines emit
+nothing; newlines inside `(`, `[`, `{` are ignored; a line starting with `|>` continues the
+previous one. A string literal is one token whose `Parts` hold decoded text and the source text
+of each `{expr}`; the parser parses those expressions with a second lexer over the same source
+(`LexRange`), so their positions are real file positions. Raw block strings apply the dedent
+rule in the lexer.
+
+**Notes.** A `--` note is trivia, never a token in the stream. The lexer attaches it to a token:
+a note on its own line goes to the next token; a note after code goes to the first token of that
+line; a note deeper than the line after it ends a block and goes, marked `After`, to the `DEDENT`.
+The parser moves notes from the first token of a line-level node (definition, field, case,
+statement, arm, row, `intent`, `req`, `ens`, `given`, `expect`) into that node's `Notes`; notes
+it passes inside an expression wait for the next line-level node, and notes left at the end go to
+the last definition. So no note is ever dropped (`TestNotesKept`).
+
+**Parser.** Recursive descent with one function per precedence level (grammar.md section 4.5).
+The only lookahead beyond one token is the bounded lambda check (section 6). Block `if`, block
+`match` and tables are *line-ending*: after one of them the parser shows a virtual `NEWLINE`, so
+every operator loop stops and the statement ends there. `>=` after a type argument list is split
+into `>` and `=` in place.
+
+**Error recovery.** Each line-level item runs inside `item`: on a syntax error the parser
+records one diagnostic, abandons the item (an internal `bailout` panic that `item` recovers) and
+skips to the end of the line, including any block that belongs to it. A broken top-level
+definition skips to the next definition keyword in column 1. The lexer closes an unclosed bracket
+when a definition keyword appears in column 1 and silences the follow-on errors. The parser stops
+after 50 errors or 500 levels of nesting. Any other panic becomes `E901`, so `beak check` cannot
+crash on input (the fuzz target checks this).
+
+**AST.** Every node embeds `ast.Base`: `Sp` (start position and end offset), `ID` (empty until
+the M1b sidecar fills it) and `Notes`. `ast.Dump(file, spans)` prints the tree as an indented
+S-expression; golden tests and `beak check --dump-ast` use it, so changing its format means
+updating every golden file.
+
+## Diagnostics
+
+`diag.Diagnostic` has `Code`, `File`, `Pos` (offset, line, column in characters), `ID`, `Msg`,
+`Expected`, `Got`, `Fix` and `Sum`. `Text()` gives `E107 path:line:col message`; `JSON()` gives the
+object of spec.md section 13 with `at` set to `#id` when the node has an id and `line:col`
+otherwise. A `List` drops a second error at the same position and anything after 50 errors.
+
+### Adding an error code
+
+1. Pick the next free number in the right range (spec.md section 13) and add it to the table
+   there; codes never change meaning once released.
+2. Add an `Info` entry in `internal/diag/codes_eNxx.go` (one file per range) with the title, the
+   milestone that checks it (`Checked`), and for a checked code an explanation and a tiny wrong and
+   right example. `TestCodes` checks the entries.
+3. Report it where it is detected (`l.errorf` in the lexer, `p.report` or `p.fail` in the parser).
+4. Add a case to `testdata/parser/invalid/` and run `go test ./internal/parser -update`; review the
+   new `.json` golden file.
+
+## Tests
+
+`go test ./...` runs: lexer goldens (`testdata/lexer/*.tokens`) and layout, literal, string and
+note tests; parser goldens for valid programs (`testdata/parser/valid/*.ast`), invalid programs
+(`testdata/parser/invalid/*.json`) and every example (`testdata/parser/examples/*.ast`); a check
+that every example parses with zero errors; note, span, dump-stability, CRLF and deep-nesting
+tests; CLI exit codes. `-update` rewrites goldens. Fuzzing and benchmarks: see CLAUDE.md.
