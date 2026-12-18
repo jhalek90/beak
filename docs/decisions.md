@@ -134,3 +134,29 @@ Task #1418 wrote these into `spec.md` v0.2 and `docs/grammar.md`. Where a decisi
 detail, the detail is marked *proposed* there and the questions are in `spec.md` section 19 (for
 example the table syntax, the pipeline break threshold and structured concurrency). None of D1 to D9
 was changed. D10 then recorded the owner's answers to those questions.
+
+## D11 Open items 21-51 resolved (2026-12-18)
+
+The owner accepted the implemented behavior for all open items 21 to 51 of `spec.md` section 19
+("go with the recommendations unless they are really important"), with these specifics:
+
+1. Item 21 changed: `+` on `Str` is allowed and concatenates, since models write `"a"+b` all the
+   time and refusing it costs retries. Still no implicit conversions: `Str+Int` is `E202` with a
+   hint to use interpolation or `str(x)`. `+` on `List` stays concatenation.
+2. Items 22-30: kept (same-block redefinition `E207`, nested shadowing without a warning, `?` in a
+   lambda, example or spec is `E212`; item 27 has no `todo` placeholder in v1).
+3. Items 31-38 and 40: kept (a lambda's effects count where it is written; the `E301` fix never
+   widens `needs`).
+4. Item 39: kept for v1; `env`, `log`, `http` and `task` have no fake constructor. A small prelude
+   addition (`env_of(Map)`, an `http` fake with canned responses) joins the Later list.
+5. Item 41: no separate IR yet; it is designed with the M4 emitter.
+6. Items 42 and 45-51: kept (47: specs run under schedule 0 only, `E606` applies to examples).
+7. Item 43: `lower`, `upper` and `trim` stay ASCII-only in v1, because Unicode case mapping differs
+   across Go, Python and C#; Unicode versions can come later as explicit functions.
+8. Item 44 changed: a regex that is a string literal and is outside the portable dialect (or does
+   not compile) is the check error `E223`; computed patterns keep the runtime rule.
+9. Name experiment (#1424): `Str`, `Chan`, `Float` and the rest keep their names (the best saving
+   was under 1.3%); revisit `Str` -> `String` only if a real-tokenizer measurement shows a bigger gain.
+
+Why: each answer was the behavior already built and working, and the two changes remove a
+guessing trap (`+` on text) and a silent failure (a pattern that never matches).

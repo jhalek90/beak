@@ -27,7 +27,7 @@ Mentioning Corvid (the public dashboard this is built with) is fine.
 - Syntax A (indentation + English keywords) in the canonical tight format: 2-space indent, one statement per line, no optional spaces (`f(a+1,x:Int)`), 3+ stage pipelines one `|>` per line at +2. Write every `.beak` file in that form and run `beak fmt` on it (`beak fmt --check examples` must list nothing); `docs/format.md` has the exact rules.
 - Never hand-edit `.beak/ids/` sidecars: `beak sync`, `beak fmt` and `beak edit` write them (`docs/ids.md`). After editing a `.beak` file in a project by hand, run `beak sync` and commit the sidecar with it.
 - No ids in `.beak` text (they live in `.beak/ids/`); no comments except one-line `--` agent notes and `intent "..."` strings.
-- Approved decisions are D1-D10 in `docs/decisions.md`. Never change one silently: add an open item to `spec.md` section 19 and ask the owner on the board.
+- Approved decisions are D1-D11 in `docs/decisions.md`. Never change one silently: add an open item to `spec.md` section 19 and ask the owner on the board.
 - Keep the cheat sheet (`docs/cheatsheet.md`) under about 1.2k tokens and in step with the grammar.
 
 ## Commit hygiene
@@ -65,4 +65,5 @@ Legitimate hits (for example this list, or the word "vendor" in a rule) are fine
 - Effects are recorded during type checking (`useEff` in `internal/types`), not in a separate pass: a new construct that calls something or touches a channel must call `useEff`, or its effects go unchecked. `docs/effects.md` has the effect table; `TestEffectTableInSync` ties it to `prelude.txt`. `diag.Phase` decides a code's report group (types, effects, contracts, examples/specs).
 - Runtime semantics live in `docs/semantics.md` and, executable, in `testdata/conformance/` (each program checks clean and is canonical; `manifest.txt` holds every example's and spec's expected outcome). After an intended runtime change run `go test ./internal/interp -run Conformance -update` and review the manifest diff; emitters (M4+) must pass the same files (`docs/conformance.md`).
 - The interpreter (`internal/interp`) runs the checked AST with `types.Info` (types, `Checks`, `Generators`); it reaches checker data only through `internal/types/export.go`. A new prelude function needs a case in `internal/interp/builtins.go` as well as `prelude.txt`. Fuzz: `go test ./internal/interp -run '^$' -fuzz FuzzRun -fuzztime 60s`; bench: `go test ./internal/interp -run '^$' -bench .` (`BenchmarkExamples` tests/s, `BenchmarkLoop` steps/s).
+- D11: `+` joins `Str` (and lists) but never converts (`Str+Int` is E202); a literal regex outside the portable dialect is `E223` (`types.ReDialectOK`, shared with the interpreter's runtime rule).
 - Task code runs on goroutines that hand over control explicitly; an interpreter is single-run and not safe for concurrent use. `lower`/`upper`/`trim` are ASCII-only and regexes use the portable dialect (`docs/semantics.md` section 9) so every target agrees.

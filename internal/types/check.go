@@ -778,6 +778,10 @@ func (p *Program) refinement(r *reporter, rf *ast.Refinement, base *Type) []*Pre
 			if !ok {
 				return nil
 			}
+			if !ReDialectOK(pat) {
+				r.report("E223", ap, "a pattern in the portable regex dialect", pat, nil, "%s", patternProblem(pat))
+				return nil
+			}
 			re, err := compileFull(pat)
 			if err != nil {
 				r.report("E203", ap, "a valid pattern", pat, nil, "bad pattern in re refinement: %v", err)

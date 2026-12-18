@@ -1,0 +1,26 @@
+module str_concat
+  intent "+ joins two Str values; no implicit conversions"
+
+fn _greet(name:Str)->Str
+  intent "Join text"
+  "hello, "+name
+
+example "concatenation"
+  expect "ab"+"cd"=="abcd"
+  expect "a"+"b"+"c"=="abc"
+  expect _greet("bob")=="hello, bob"
+  expect len("ab"+"cd")==4
+
+example "empty operands"
+  expect ""+""==""
+  expect ""+"x"=="x"
+  expect "x"+""=="x"
+
+example "unicode code points"
+  expect len("é"+"ü")==2
+  expect "日本"+"語"=="日本語"
+  expect len("日本"+"語")==3
+  expect "a"+"é"=="aé"
+
+example "list plus is still concatenation"
+  expect [1]+[2,3]==[1,2,3]

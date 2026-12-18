@@ -37,8 +37,8 @@ records, enums, aliases (expanded where they are used), and type parameters. `Op
 `Ok(value:T)|Err(error:E)`); `Entry<K,V>` is a prelude record (`key`, `value`).
 
 - **Numbers:** no implicit conversions. Arithmetic `+ - * / %` needs two operands of one number
-  type and gives that type without refinement. `+` also joins two lists. `+` on `Str` is E202
-  (use interpolation). `Dec` has no `/` (use `div`). The fix for a mismatch converts with
+  type and gives that type without refinement. `+` also joins two lists and two `Str` (D11); `Str+Int` is E202
+  (use interpolation or `str(x)`). `Dec` has no `/` (use `div`). The fix for a mismatch converts with
   `float int dec big str`, or respells an Int literal (`3.0`, `3d`, `3n`, `"3"`).
 - **Records:** a literal gives every field once (E205, E206, E207); `Box{w,h}` reads local names.
   Field access substitutes the record's type arguments.

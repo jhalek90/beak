@@ -268,3 +268,38 @@ func compileFull(pat string) (*regexp.Regexp, error) {
 	}
 	return regexp.Compile("^(?:" + pat + ")$")
 }
+
+// ReDialectOK reports whether pat is in the portable regex dialect (docs/semantics.md section 9). It is false for the RE2 features that not every target regex engine has in the same form:
+// flags and named groups ((?...) other than (?:), Unicode classes (\p \P), \Q...\E, \C, \A, \z,
+// and POSIX classes ([[:alpha:]]).
+func ReDialectOK(pat string) bool {
+	for i := 0; i < len(pat); i++ {
+		switch pat[i] {
+		case '\\':
+			if i+1 < len(pat) && strings.ContainsRune("pPQECAz", rune(pat[i+1])) {
+				return false
+			}
+			i++
+		case '(':
+			if i+1 < len(pat) && pat[i+1] == '?' && !(i+2 < len(pat) && pat[i+2] == ':') {
+				return false
+			}
+		case '[':
+			if strings.HasPrefix(pat[i:], "[[:") || strings.HasPrefix(pat[i:], "[^[:") {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// patternProblem says why pat is not a usable portable pattern, or "" when it is.
+func patternProblem(pat string) string {
+	if !ReDialectOK(pat) {
+		return "the pattern uses a feature outside the portable regex dialect (flags, named groups, \\p classes, \\Q..\\E, \\A, \\z, POSIX classes): " + pat
+	}
+	if _, err := regexp.Compile(pat); err != nil {
+		return "the pattern does not compile: " + err.Error()
+	}
+	return ""
+}

@@ -50,7 +50,7 @@ match state,signal
   _,_->Err("bad {signal.name}")
 ```
 `let v=match x` (arms below) works; one-line: `if c then a else b`, `match get(m,k)|Some(v)->v|None->0`.
-Operators: `+ - * / %`, `== != < <= > >=`, `and or not`, `x in xs`, `a is Create`.
+Operators: `+ - * / %` (`+` also joins Str and List), `== != < <= > >=`, `and or not`, `x in xs`, `a is Create`.
 Records `Event{order:"A",at:1}` (`Event{order,at}` if names match), lists `[a,b]`, maps `{"k":1}`.
 Lambdas `x=>x*2`, `(k,v)=>v>0`; `.order` means `x=>x.order`.
 Pipeline `a|>f(b)` is `f(a,b)`, tighter than `==`, looser than `+`; 3+ stages one per line:

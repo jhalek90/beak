@@ -713,6 +713,9 @@ func (c *fnCtx) call(node ast.Expr, name string, sigs []*FnSig, pre ast.Expr, pr
 	if pre != nil {
 		all = append([]ast.Expr{pre}, args...)
 	}
+	if sig.Module == "" && sig.Name == "matches" && len(all) == 2 {
+		c.checkPattern(all[1])
+	}
 	hof := sig.Module == "" && hasFnParam(sig)
 	if hof {
 		// a prelude higher-order function has the effects of its function argument
@@ -922,10 +925,14 @@ func (c *fnCtx) binary(x *ast.Binary, hint *Type) *Type {
 		return tBool
 	}
 	if !c.p.u.unify(xt, yt) {
+		why := "both sides of " + x.Op + " must have the same type"
+		if x.Op == "+" && (resolve(xt).Kind == KStr || resolve(yt).Kind == KStr) {
+			why += " (to join text with a value, use interpolation \"{a}{b}\" or str(x))"
+		}
 		if rx, ry := resolve(xt), resolve(yt); rx.Kind == KInt && (ry.Kind == KFloat || ry.Kind == KDec || ry.Kind == KBig) {
-			c.mismatch(x.X, xt, strip(yt), "both sides of "+x.Op+" must have the same type")
+			c.mismatch(x.X, xt, strip(yt), why)
 		} else {
-			c.mismatch(x.Y, yt, strip(xt), "both sides of "+x.Op+" must have the same type")
+			c.mismatch(x.Y, yt, strip(xt), why)
 		}
 		if arith {
 			return tErr
@@ -946,9 +953,7 @@ func (c *fnCtx) binary(x *ast.Binary, hint *Type) *Type {
 	switch {
 	case r.Kind == KVar:
 	case x.Op == "+" && r.Kind == KList:
-	case r.Kind == KStr && x.Op == "+":
-		c.r.report("E202", x, "a number or List", "Str", nil, "+ does not join strings: use interpolation, \"{a}{b}\"")
-		return tErr
+	case x.Op == "+" && r.Kind == KStr:
 	case !isNumeric(r.Kind):
 		c.r.report("E202", x, "a number", r.String(), nil, "%s needs numbers, got %s", x.Op, r.String())
 		return tErr
@@ -1426,4 +1431,18 @@ func (c *fnCtx) caseShape(ci *CaseInfo) string {
 		fs = append(fs, f.Name+":"+typeString(f.Type, c.m.name))
 	}
 	return ci.Name + "(" + strings.Join(fs, ",") + ")"
+}
+
+// checkPattern reports E223 for a regex that is a string literal and is not in the portable
+// dialect or does not compile; a computed pattern keeps the runtime rule (never matches).
+func (c *fnCtx) checkPattern(arg ast.Expr) {
+	sl, _ := arg.(*ast.StrLit)
+	if sl == nil {
+		return
+	}
+	if pat, ok := strValue(sl); ok {
+		if msg := patternProblem(pat); msg != "" {
+			c.r.report("E223", sl, "a pattern in the portable regex dialect", pat, nil, "%s", msg)
+		}
+	}
 }

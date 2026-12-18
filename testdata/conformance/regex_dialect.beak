@@ -18,7 +18,11 @@ example "ascii classes"
   expect matches("é",r".")
 
 example "outside the dialect never matches"
-  expect not matches("A",r"(?i)a")
-  expect not matches("a",r"\pL")
-  expect not matches("a",r"[[:alpha:]]")
-  expect not matches("a",r"(")
+  given flags=r"(?i)a"
+  given uni=r"\pL"
+  given posix=r"[[:alpha:]]"
+  given open=r"("
+  expect not matches("A",flags)
+  expect not matches("a",uni)
+  expect not matches("a",posix)
+  expect not matches("a",open)

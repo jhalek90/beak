@@ -264,7 +264,8 @@ in detail in [docs/semantics.md](docs/semantics.md) sections 2 to 5.
 
 ### 7.4 Collections, Opt and Result
 
-- `List<T>`: immutable, ordered. `+` concatenates.
+- `List<T>`: immutable, ordered. `+` concatenates. `+` also joins two `Str` (D11); there is no
+  implicit conversion, so `Str+Int` is `E202` (use interpolation or `str(x)`).
 - `Map<K,V>`: immutable. Keys MUST be of an ordered type (`Int Big Dec Str Bool` or a payload-free
   enum, ordered by declaration). Iteration (`for`, `keys`, `values`, `entries`, printing) is always
   in ascending key order (D3).
@@ -558,7 +559,7 @@ are. Codes starting with `W` are warnings and never change the exit code.
 | range | area | first codes (proposed) |
 |---|---|---|
 | E1xx | syntax and lexing | E101 tab, E102 `#` in text, E103 indentation, E104 Int literal too large, E105 bad string or interpolation, E106 chained comparison, E107 unexpected token, E108 unclosed bracket, E109 line-ending expression not at end of line |
-| E2xx | names and types | E201 unknown name, E202 type mismatch, E203 refinement on wrong type, E204 literal violates refinement, E205 missing field, E206 unknown field, E207 duplicate definition, E208 type cannot be inferred (add a typed `let`), E209 wrong argument count, E210 unused value, E211 match not exhaustive, E212 `?` in a function of another family, E213 ambiguous case name, E214 lambda or spawn refers to a `var`, E215 table header or row mismatch, E216 table outside an example or spec, E217 assignment to a `let` or parameter, E218 no equality or order for this type, E219 no generator for a spec parameter, E220 missing `intent`, E221 `break` or `continue` outside a loop, W221 unused `let` or `var`, W222 unreachable match arm |
+| E2xx | names and types | E201 unknown name, E202 type mismatch, E203 refinement on wrong type, E204 literal violates refinement, E205 missing field, E206 unknown field, E207 duplicate definition, E208 type cannot be inferred (add a typed `let`), E209 wrong argument count, E210 unused value, E211 match not exhaustive, E212 `?` in a function of another family, E213 ambiguous case name, E214 lambda or spawn refers to a `var`, E215 table header or row mismatch, E216 table outside an example or spec, E217 assignment to a `let` or parameter, E218 no equality or order for this type, E219 no generator for a spec parameter, E220 missing `intent`, E221 `break` or `continue` outside a loop, W221 unused `let` or `var`, W222 unreachable match arm, E223 literal regex outside the portable dialect (D11) |
 | E3xx | effects | E301 effect used but not declared, E302 effect outside the module's `needs`, E303 unknown effect, E304 spawned call exceeds the caller's effects, W305 declared effect not used |
 | E4xx | contracts | E401 effectful call in a contract or refinement, E402 contract is not `Bool`, E403 `result` outside `ens`, E404 contract provably false |
 | E5xx | ids and edits | E501 stale checksum, E502 unknown id, E503 merge conflict on a node, E504 edit result does not parse, E505 sidecar missing or corrupt, E506 op not valid for this node kind, W508 ids lost in sync, W509 no id sidecar yet (beak check) |
@@ -688,6 +689,9 @@ Status: proposed.
 
 **Later** (ideas, not planned in any milestone):
 
+- **Fakes for `env` and `http`** (open item 39): `env_of(Map)` and an `http` fake with canned
+  responses, added to the prelude when an example needs them.
+
 - **Permissions from effects.** A module's inferred effects (`beak show --effects`) say exactly
   what it may touch: `db.read` but not `db.write`, no `http`, no `fs`. A tool could derive
   deployment and permission configuration from them (a read-only database role, no outgoing
@@ -697,9 +701,10 @@ Status: proposed.
 
 ## 19. Open items
 
-Status: open. On 2026-12-17 the owner accepted the proposed answers to the twelve open items of
-the first v0.2 draft; they are decision D10 in [docs/decisions.md](docs/decisions.md) and are
-written into the sections above. Still open:
+Status: items 21 to 51 are decided (D11, 2026-12-18); items 1 to 20 are as marked. On 2026-12-17 the
+owner accepted the proposed answers to the twelve open items of the first v0.2 draft; they are
+decision D10 in [docs/decisions.md](docs/decisions.md) and are written into the sections above.
+Still open:
 
 1. **`dist/` scaffolding.** Whether `dist/<target>/` includes a project file (`go.mod`,
    `pyproject.toml`, `.csproj`) and how generated tests are packaged.
@@ -771,79 +776,84 @@ behavior described here until the owner decides:
     the same text change, `beak sync` cannot tell which was deleted and may keep the wrong id
     (docs/ids.md section 5). Editing through `beak edit` keeps ids exactly.
 
+Items 21 to 51 were decided by the owner on 2026-12-18 (D11, docs/decisions.md): each is kept
+as implemented, except 21 and 44, which changed, and 39 and 41, which add to the plan. The
+notes below keep the reasoning; "Proposed" now reads "decided".
+
 Found while building the M2a type checker (2026-12-17). The checker implements the behavior
 described here until the owner decides; details in [docs/types.md](docs/types.md):
 
-21. **`+` on `Str`.** The spec defines `+` on numbers and lists only, so `a+b` on strings is
-    `E202` with the hint to use interpolation (`"{a}{b}"`). Proposed: keep (one way to build text).
-    Agents may guess `+` first; the error teaches it.
-22. **Redefinition and shadowing.** Two `let`/`var` of one name in the same block are `E207`; a
+21. **`+` on `Str`** *(decided, D11: changed)*. `+` on two `Str` concatenates, because models write
+    it constantly. There are still no implicit conversions: `Str+Int` and the like are `E202`
+    with a hint to use interpolation (`"{a}{b}"`) or `str(x)`. `+` on `List` stays concatenation.
+22. **Redefinition and shadowing.** *(decided, D11)* Two `let`/`var` of one name in the same block are `E207`; a
     nested block (a branch, a loop body, an arm, a lambda) may shadow an outer name without a
     warning. Proposed: keep; a shadowing warning can follow if it causes bugs.
-23. **`?` in lambdas, examples and specs** is `E212`: grammar 4.5 says `?` returns from the
+23. **`?` in lambdas, examples and specs** *(decided, D11)* is `E212`: grammar 4.5 says `?` returns from the
     enclosing function, which a lambda body or a test line does not have. Proposed: keep.
-24. **Prelude signatures** (with open item 5). The examples fix several: `db.has` gives
+24. **Prelude signatures** *(decided, D11)* (with open item 5). The examples fix several: `db.has` gives
     `Result<Bool,Str>`, `db.insert` gives `Result<Unit,Str>`, `http.reply(status,value)` takes any
     value, `memdb` takes `Map<Str,List<Str>>`, `count(xs,x)` counts equal elements (no predicate
     form), `get` is for maps only (`at` for lists), `min`/`max` take a list or two values,
     `len`/`count` give `Int{>=0}`. `Request` has fields `method` and `body`, `Response` has
     `status` and `body`. The prelude adds the record `Fake` (the value of `memdb(...)` and the other
     fakes); it is not a reserved name, so a module may define its own `Fake`.
-25. **Overloads.** Prelude functions may be overloaded by argument count and the type of the first
+25. **Overloads.** *(decided, D11)* Prelude functions may be overloaded by argument count and the type of the first
     argument (`len`, `filter`, `map`, `min`, `at`, `int`...); user functions cannot (`E207`).
     Proposed: keep.
-26. **Generic constraints.** User type parameters have no constraints: `==` on a `T` is allowed
+26. **Generic constraints.** *(decided, D11)* User type parameters have no constraints: `==` on a `T` is allowed
     (so a `Fn` instantiation is not caught), order on a `T` is `E218`. Prelude type parameters `N`
     (a number) and `O` (an ordered type) are checked. Proposed: keep for v1.
-27. **E211 fix bodies.** A missing match arm needs a body; the fix gives one only when it is
+27. **E211 fix bodies.** *(decided, D11)* A missing match arm needs a body; the fix gives one only when it is
     mechanical (`()` for `Unit`, `None` for `Opt`, `Err("unhandled case")` for `Result<T,Str>`).
     A placeholder expression (such as a `todo` that traps) would make the fix work for every type;
     not proposed for v1.
-28. **New codes.** `E221` (`break` or `continue` outside a loop), and warnings `W221` (unused
+28. **New codes.** *(decided, D11)* `E221` (`break` or `continue` outside a loop), and warnings `W221` (unused
     `let`/`var`) and `W222` (unreachable match arm); warnings share the number space with errors.
-29. **`.name` on an enum value** always gives the case name, even when every case has a payload
+29. **`.name` on an enum value** *(decided, D11)* always gives the case name, even when every case has a payload
     field called `name`. Proposed: keep (D9 defines `.name`); the field stays reachable by a match.
-30. **Refinements in `Fn` types and nested values.** A function value whose parameter types carry
+30. **Refinements in `Fn` types and nested values.** *(decided, D11)* A function value whose parameter types carry
     refinements is not checked against them (no variance rules); a value flowing into
     `List<Qty>` from `List<Int>` gets one runtime check of the whole value. Proposed: keep for v1.
 
 Found while building the M2b effect and contract checks (2026-12-18). The checker implements the
 behavior described here until the owner decides; details in [docs/effects.md](docs/effects.md):
 
-31. **Effects of function values.** A function value with effects that goes where a `Fn` type
+31. **Effects of function values.** *(decided, D11)* A function value with effects that goes where a `Fn` type
     does not allow them (a lambda that reads the database passed to a parameter typed
     `Fn(Str)->Bool`) is reported as `E301` without a fix, since either side may be wrong. A new
     code would separate it from "the body uses an undeclared effect". Proposed: keep `E301`.
-32. **A lambda's effects count where it is written**, whether or not it is ever called, as
+32. **A lambda's effects count where it is written** *(decided, D11)*, whether or not it is ever called, as
     section 8 says ("may only use effects its enclosing function declares"). So a function that
     only builds and returns an effectful lambda must declare the effect itself and in its `Fn`
     return type (`fn mk()->Fn(Int)->Int!{clock}` with `!{clock}`), and a lambda stored in a `let`
     and never called still counts. Proposed: keep (local and simple); relaxing it for lambdas that
     flow into a `Fn` type carrying their effects is possible later.
-33. **The E301 fix never widens `needs`.** When the missing effect is outside the module's
+33. **The E301 fix never widens `needs`.** *(decided, D11)* When the missing effect is outside the module's
     `needs`, the fix still edits the signature, the message says the needs line forbids it, and
     the fixed file reports `E302`. Widening a cap should be a decision, not a mechanical fix.
     Proposed: keep.
-34. **Report order and cascades.** `beak check` groups a file's diagnostics by phase (names and
+34. **Report order and cascades.** *(decided, D11)* `beak check` groups a file's diagnostics by phase (names and
     types; effects; contracts; examples and specs, where `E215`, `E216` and `E219` go), then by
     position, and leaves out effect and contract diagnostics for a definition with type errors,
     and `E301`/`W305` for a signature with an unknown effect. Proposed: keep.
-35. **Effects inside other types** (`List<Fn(Int)->Int!{db.read}>`, a record field of a `Fn`
+35. **Effects inside other types** *(decided, D11)* (`List<Fn(Int)->Int!{db.read}>`, a record field of a `Fn`
     type read and called) are carried but not compared when values flow; only a `Fn` value
     flowing directly into a `Fn` type is. Proposed: keep for v1.
-36. **E404 is narrow on purpose**: constants, a refined number compared with a constant, and
+36. **E404 is narrow on purpose** *(decided, D11)*: constants, a refined number compared with a constant, and
     `not`/`and`/`or` of those. `req len(xs)>0 and len(xs)==0` is not caught. Proposed: keep (no
     theorem prover, spec 10.2).
-37. **W305 and parents.** A declared parent (`!{db}`) is used when any child is, so a function
+37. **W305 and parents.** *(decided, D11)* A declared parent (`!{db}`) is used when any child is, so a function
     declaring `db` that only reads gets no warning to narrow it to `db.read`. An effect used only
     in a contract gets both `E401` and `W305`. Proposed: keep; a "narrow it" hint can follow.
-38. **`beak explain` for runtime and build codes** (E6xx, E7xx, E802, E901) gives illustrative
+38. **`beak explain` for runtime and build codes** *(decided, D11)* (E6xx, E7xx, E802, E901) gives illustrative
     wrong and right examples (some are commands, not programs); they are not checked programs.
     Proposed: keep.
-39. **Fakes without a constructor.** `env`, `log`, `http` and `task` have default fakes (spec 10.4)
-    but no prelude function to replace them, so `given env=...` can only be a type error today.
-    Proposed: add `fake_env(Map<Str,Str>)` with M3 if examples need it.
-40. **Returning a `Task`.** A function may return the `Task<T>` it spawned; since it waits for its
+39. **Fakes without a constructor** *(decided, D11)*. `env`, `log`, `http` and `task` have default
+    fakes (spec 10.4) but no prelude function to replace them, so `given env=...` can only be a
+    type error today. Kept for v1; a small prelude addition (`env_of(Map)`, an `http` fake with
+    canned responses) is on the Later list for when an example needs it.
+40. **Returning a `Task`.** *(decided, D11)* A function may return the `Task<T>` it spawned; since it waits for its
     tasks before it returns (D10), the task has finished and `wait` on it gives the value at once.
     The checker allows it. Proposed: keep.
 
@@ -851,35 +861,35 @@ Found while building the M3 interpreter and `beak test` (2026-12-18). The interp
 the behavior described here until the owner decides; details in
 [docs/semantics.md](docs/semantics.md):
 
-41. **No separate IR yet.** The interpreter runs the checked syntax tree with the checker's types
+41. **No separate IR yet.** *(decided, D11)* The interpreter runs the checked syntax tree with the checker's types
     and runtime-check marks (section 14 describes an IR). Proposed: introduce the IR with the
     first emitter (M4), when the lowering has a second user, and keep the interpreter on the tree
     until then.
-42. **`random.int(from,to)`** draws from `[from,to)` like `range` (`from + next() mod (to-from)`,
+42. **`random.int(from,to)`** *(decided, D11)* draws from `[from,to)` like `range` (`from + next() mod (to-from)`,
     SplitMix64), and gives `from` without drawing when `to<=from`. Proposed: keep; a trap code
     for an empty range would be a new E6xx code.
-43. **`lower`, `upper` and `trim` are ASCII-only.** Full Unicode case mapping differs between
+43. **`lower`, `upper` and `trim` are ASCII-only.** *(decided, D11)* Full Unicode case mapping differs between
     targets (`upper("straße")` is `STRASSE` in Python and `STRAßE` in Go). Proposed: keep ASCII
     for v1; a Unicode variant needs pinned tables.
-44. **A regex outside the portable dialect never matches** (`matches` gives `false`; a `re`
-    refinement then always fails). Proposed: a check error for literal patterns outside the
-    dialect (a new E2xx code) in M4.
-45. **Dec equality is by value**: `1.0d==1.00d`, and as map keys they are one key (the stored
+44. **A regex outside the portable dialect** *(decided, D11: changed)*. A pattern that is a string
+    literal (in `matches` or a `re` refinement) and is outside the dialect, or does not compile,
+    is the check error `E223`. A computed pattern keeps the runtime rule: it never matches.
+45. **Dec equality is by value** *(decided, D11)*: `1.0d==1.00d`, and as map keys they are one key (the stored
     spelling stays). Spec 7.1 says only that a Dec keeps its scale for printing. Proposed: keep.
-46. **JSON mapping.** Payload-free cases are `"Name"`, cases with fields `{"Name":[...]}`, `Opt`
+46. **JSON mapping.** *(decided, D11)* Payload-free cases are `"Name"`, cases with fields `{"Name":[...]}`, `Opt`
     is the value or `null`, `Result` is `{"ok":..}`/`{"err":..}`, maps with non-`Str` keys are
     arrays of pairs, NaN and infinities are `null`; decode ignores unknown members and treats a
     missing `Opt` field as `None`. Proposed: keep for v1.
-47. **Specs run under schedule 0 only**; `E606` (several schedules) applies to examples. A spec
+47. **Specs run under schedule 0 only** *(decided, D11)*; `E606` (several schedules) applies to examples. A spec
     that uses tasks would multiply its cases by the schedules. Proposed: keep.
-48. **Fake store details.** `db.insert` replaces an existing value; a key listed by `memdb` exists
+48. **Fake store details.** *(decided, D11)* `db.insert` replaces an existing value; a key listed by `memdb` exists
     but holds no value, so `db.get` on it is `Err`; `http.get` is always `Err`. Proposed: keep;
     `memdb` with values would need a new signature.
-49. **Float details** the spec leaves open: `-0.0` prints as `-0.0`; `%` on Float is `fmod`; sorting,
+49. **Float details** *(decided, D11)* the spec leaves open: `-0.0` prints as `-0.0`; `%` on Float is `fmod`; sorting,
     map keys and `min`/`max` over lists use a total order with NaN last, while `<` stays IEEE.
     Proposed: keep.
-50. **`beak run FILE FN ARG...`** is a new command (debugging aid, not in the command list D10
+50. **`beak run FILE FN ARG...`** *(decided, D11)* is a new command (debugging aid, not in the command list D10
     approved). Proposed: keep it as a proposed command.
-51. **Trap locations.** A trap points at the failing expression's position and at the id of the
+51. **Trap locations.** *(decided, D11)* A trap points at the failing expression's position and at the id of the
     innermost line-level node (expressions have no ids); a trap inside a task points into the
     task's code. Proposed: keep.

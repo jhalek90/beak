@@ -1,0 +1,17 @@
+module regex
+  intent "A literal regex must use the portable dialect"
+  needs none
+
+type Tag=Str{re r"(?i)ab"}
+
+fn _flags(s:Str)->Bool
+  matches(s,r"(?i)ab")
+
+fn _posix(s:Str)->Bool
+  matches(s,r"[[:alpha:]]")
+
+fn _broken(s:Str)->Bool
+  matches(s,r"(")
+
+fn _fine(s:Str,p:Str)->Bool
+  matches(s,r"[a-z]+") or matches(s,p)
