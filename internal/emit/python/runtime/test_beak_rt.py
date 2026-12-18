@@ -906,6 +906,30 @@ class TestEffects(unittest.TestCase):
             rt.install(old)
 
 
+class TestRealEffects(unittest.TestCase):
+    def test_real_bindings(self):
+        import os
+        import tempfile
+
+        fx = rt.Effects.real(seed=0)
+        old = rt.install(fx)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "a.txt")
+                self.assertEqual(rt.fs_write(p, "h\u00e9"), Ok(None))
+                self.assertEqual(rt.fs_read(p), Ok("h\u00e9"))
+                self.assertIsInstance(rt.fs_read(os.path.join(d, "missing")), Err)
+            os.environ["BEAK_RT_TEST_VAR"] = "x"
+            self.assertEqual(rt.env_get("BEAK_RT_TEST_VAR"), Some("x"))
+            self.assertGreater(rt.clock_now(), 1_600_000_000_000)
+            self.assertEqual(rt.random_int(0, 1000), 0xE220A8397B1DCDAF % 1000)
+            self.assertEqual(rt.db_insert("t", "k", 1), Ok(None))
+            self.assertEqual(rt.db_get("t", "k"), Ok(Some(1)))
+            self.assertIsInstance(rt.http_get("not a url"), Err)
+        finally:
+            rt.install(old)
+
+
 class TestTasks(unittest.TestCase):
     def outcome(self, fn):
         box = []
