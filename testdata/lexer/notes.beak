@@ -1,0 +1,11 @@
+-- leading note
+module notes
+  intent "Notes attach to the next node" -- trailing note on the intent line
+  needs none
+
+-- two notes
+-- before the function
+fn f()->Int
+  intent "f"
+  1
+  -- note at the end of the block
