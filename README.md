@@ -6,7 +6,7 @@ Beak does not aim to replace those languages. It aims to replace how agents writ
 
 ## Status
 
-Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b, M2a, M2b and M3): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors, **name and type errors** (generics, refinement types, match exhaustiveness; [docs/types.md](docs/types.md)) and **effect and contract errors** (undeclared or unused effects, module `needs` caps, impure or always-false contracts, task and channel rules; [docs/effects.md](docs/effects.md)) with suggested fixes. `beak show --effects` prints what each function and module may touch. Every error code is in [docs/errors.md](docs/errors.md). The reference interpreter runs examples and specs: `beak test` (fakes for every effect, a deterministic task scheduler, spec generators with shrinking; [docs/semantics.md](docs/semantics.md)) and `beak run` to call one function, checked against a conformance suite of 77 programs ([docs/conformance.md](docs/conformance.md)) that the future emitters must also pass. The code generators are not built yet. Each spec section says whether it is decided, proposed or open.
+Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b, M2a, M2b, M3 and M4a): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors, **name and type errors** (generics, refinement types, match exhaustiveness; [docs/types.md](docs/types.md)) and **effect and contract errors** (undeclared or unused effects, module `needs` caps, impure or always-false contracts, task and channel rules; [docs/effects.md](docs/effects.md)) with suggested fixes. `beak show --effects` prints what each function and module may touch. Every error code is in [docs/errors.md](docs/errors.md). The reference interpreter runs examples and specs: `beak test` (fakes for every effect, a deterministic task scheduler, spec generators with shrinking; [docs/semantics.md](docs/semantics.md)) and `beak run` to call one function, checked against a conformance suite of 80 programs ([docs/conformance.md](docs/conformance.md)) that every emitter must also pass. The first code generator, for **Python**, is in (M4a): `beak build` lowers checked code to a target-neutral IR ([docs/ir.md](docs/ir.md)) and emits idiomatic Python 3.10+ with a self-contained runtime library into `dist/python/` ([docs/python-target.md](docs/python-target.md)); it passes every conformance program of the pure language. Effects, fakes, tasks and generated property tests in Python are next (M4b); Go and C# follow. Each spec section says whether it is decided, proposed or open.
 
 ## Build and try it
 
@@ -21,9 +21,18 @@ bin/beak check --dump-types examples/retry.beak   # inferred types and runtime r
 bin/beak show --effects examples/ingest.beak      # each function's effects, the module's inferred effects
 bin/beak test examples                 # run every example and spec on the reference interpreter
 bin/beak run examples/retry.beak backoff "Policy{max_attempts:3,base_ms:100,cap_ms:1000}" 3
+bin/beak build examples --target python    # check, test, then write dist/python/examples/ and dist/python/beak_rt.py
+bin/beak build examples --check            # exit 1 when the committed dist/ is stale (for CI)
+bin/beak build --dump-ir examples/plan.beak   # the target-neutral IR as text
+bin/beak conformance --target python       # run the conformance suite on generated Python (needs Python 3.10+)
 bin/beak explain E107                  # what an error code means, with an example
 bin/beak help                          # commands and help topics; beak help cheatsheet
 ```
+
+`beak build` reads the targets from `beak.toml` (`targets = ["python"]` under `[project]`) or
+takes `--target`; `go` and `csharp` are recognized but not implemented yet (exit 2). Generated
+Python runs with the standard library only; `cd dist/python && python -m examples` runs every
+example of the committed build and prints one result line per example.
 
 `beak check` with no paths checks `src/`. Exit codes: 0 no errors, 1 errors, 2 usage error,
 4 a file cannot be read, 5 internal error. A diagnostic looks like this:
@@ -87,13 +96,13 @@ Tests: `go test ./...`. Architecture and how to add an error code: [docs/archite
 | `docs/cheatsheet.md` | The one-page sheet that teaches Beak to an agent |
 | `docs/decisions.md` | Approved design decisions and why |
 | `docs/experiments/` | The syntax experiment and a temporary grammar checker |
-| `examples/` | Complete example programs (they parse and type-check; nothing runs them yet) |
+| `examples/` | Complete example programs (they check, pass `beak test` and build to `dist/python/examples/`) |
 | `cmd/beak/` | The `beak` command |
-| `internal/` | Toolchain packages: `lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit`, `types` |
-| `testdata/` | Golden tests for the lexer, parser, formatter and type checker |
+| `internal/` | Toolchain packages: `lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit`, `types`, `interp`, `ir`, `emit` (with `emit/python`), `conform` |
+| `testdata/` | Golden tests for the lexer, parser, formatter, type checker and IR; the conformance suite |
 | `docs/types.md` | The typing rules, inference, refinement checks and the prelude |
 | `docs/format.md`, `docs/ids.md`, `docs/edit-protocol.md` | The canonical format, node ids and the sidecar, edits by id |
-| `dist/` | Generated builds, committed (empty for now) |
+| `dist/` | Generated builds, committed: `dist/python/` is the Python build of `examples/` |
 | `CLAUDE.md` | Rules for AI agents working on this repo |
 | `LICENSE`, `NOTICE` | Apache-2.0 |
 

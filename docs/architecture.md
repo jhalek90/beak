@@ -1,4 +1,4 @@
-# Toolchain architecture (M1a, M1b, M2a, M2b, M3)
+# Toolchain architecture (M1a, M1b, M2a, M2b, M3, M4a)
 
 The `beak` toolchain is written in Go, standard library only. In milestone M1a it reads `.beak`
 files, builds a syntax tree and reports syntax errors as data. M1b adds the canonical formatter,
@@ -21,6 +21,11 @@ contract rules and the static checks of examples and specs, M3 the reference int
 | `internal/edit` | edit batches by id: replace, insert, delete (docs/edit-protocol.md) |
 | `internal/types` | name resolution, type inference, refinements, exhaustiveness, E2xx with fixes; the prelude table (docs/types.md); effects (E3xx, W305), contract rules (E401, E404) and `show --effects` (docs/effects.md) |
 | `internal/interp` | the reference interpreter (docs/semantics.md): values, the prelude, fakes, the task scheduler, JSON, refinement checks; `Program.Test` runs examples and specs (generators, shrinking, E601 to E617) |
+| `internal/ir` | the target-neutral IR (docs/ir.md): `Lower` from checked modules, `Dump` for `beak build --dump-ir` and the goldens in `testdata/ir/` |
+| `internal/emit` | the emitter interface, the optional `Runner`, the target registry (docs/emitters.md) |
+| `internal/emit/python` | the Python emitter, its embedded runtime `runtime/beak_rt.py` and the runner (docs/python-target.md) |
+| `internal/conform` | the conformance harness shared by `beak conformance` and the emitter tests (docs/conformance.md) |
+| `internal/version` | the toolchain version written into generated headers |
 
 ## Data flow
 
@@ -52,7 +57,24 @@ file bytes
                           1..S-1 when tasks were used: E606); per spec: generate, run, shrink
                           (E603)                                              (beak test)
   -> Program.RunLines     the value of a given line                          (beak run)
+
+[]*types.Info (no errors)
+  -> ir.Lower             *ir.Program: typed, desugared, explicit checks    (beak build --dump-ir)
+  -> emit.Emitter.Emit    target files + Runtime files -> dist/<target>/     (beak build [--check])
+  -> conform.Run          emit, compile, run examples, compare with the manifest (beak conformance)
 ```
+
+**IR lowering.** One pass per function over the checked tree with a scope chain: names that
+shadow get numbered IR names; every expression is lowered with a statement buffer, and `seq`
+spills earlier operands to temporaries when a later one needs statements (so order is kept);
+block `if`/`match` deliver their value to a sink (return, assign a temporary, drop). Lambdas
+record their captures while names are looked up through the lambda boundaries.
+
+**Python emitter.** Per module: type definitions, then the type descriptors the checks need
+(emitted in dependency order, records and enums through thunks so recursive types work), then
+functions and examples, assembled with only the imports that were used. Expressions are printed
+with Python precedence; a lambda whose body needs statements is hoisted to a local `def` just
+before the statement that uses it.
 
 **Interpreter.** A tree walker over the checked AST: `eval` for expressions (with the runtime
 refinement check of `Info.Checks` after each marked expression), `exec` for statements returning a

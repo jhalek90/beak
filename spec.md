@@ -6,7 +6,10 @@ sidecar with `beak show --ids` and `beak sync`, a first `beak edit`, and `beak c
 resolution, type checking, effects, contract rules and the static checks of examples and specs,
 `beak show --effects`, `beak explain`, `beak help`) and runs it (M3: the reference interpreter,
 `beak test` with fakes, generators and shrinking, `beak run`, and the conformance suite; runtime
-rules in [docs/semantics.md](docs/semantics.md)). This document is the source of truth for
+rules in [docs/semantics.md](docs/semantics.md)) and compiles it (M4a: the target-neutral IR,
+[docs/ir.md](docs/ir.md), the emitter interface, [docs/emitters.md](docs/emitters.md), and the
+Python emitter for the pure language with its runtime library, `beak build` and
+`beak conformance`; [docs/python-target.md](docs/python-target.md)). This document is the source of truth for
 the language and the toolchain. The repo is public: the spec, examples and benchmarks use synthetic
 data and invented names only.
 
@@ -458,7 +461,7 @@ contracts, the static checks of examples and specs; `--json`, `--dump-ast`, `--d
 `--effects`), `beak sync` (`--json`),
 `beak edit` (`replace`, `insert_before`, `insert_after`, `delete`; it prints the edited file's
 type diagnostics after its reply), `beak test` (M3: `--json`, `--filter`, `--seed`, `--cases`,
-`--schedules`), `beak run` (M3), `beak explain`, `beak help` and
+`--schedules`), `beak run` (M3), `beak build` and `beak conformance` (M4a, Python), `beak explain`, `beak help` and
 `beak --version`; the other commands exit with code 2 and say they are not implemented yet.
 
 One binary, `beak`. Diagnostics go to standard output, one per line: compact text by default
@@ -482,7 +485,8 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 | `beak check [PATH...]` | parse, resolve names, type-check (refinements, exhaustiveness), check effects and contracts, and check that the sidecar matches; no formatting requirement | 0, 1, 4 |
 | `beak test [PATH...] [--filter TEXT] [--seed N] [--cases N] [--schedules N] [--json]` | `check`, then run every example and spec on the reference interpreter with fakes ([docs/semantics.md](docs/semantics.md)); prints diagnostics, one line per file and a total (`--json`: diagnostics and one result object per example or spec) | 0, 1, 4 |
 | `beak run FILE FN [ARG...]` | (proposed, M3) check FILE and call `FN` with Beak-literal arguments on the interpreter with the default fakes; print the text form of the result (and captured log lines) | 0, 1, 2, 4 |
-| `beak build [--target go\|python\|csharp\|all] [--check] [--verify]` | `check` and `test`, then emit `dist/<target>/` for the targets in `beak.toml` (or the one named). Writes nothing unless all pass. `--check` compares instead of writing. `--verify` also runs the emitted tests with the target's own toolchain | 0, 1, 4 |
+| `beak build [--target go\|python\|csharp\|all] [--check] [--verify]` | `check` and `test`, then emit `dist/<target>/` for the targets in `beak.toml` (or the one named). Writes nothing unless all pass. `--check` compares instead of writing. `--verify` also runs the emitted tests with the target's own toolchain (M4b). M4a implements it for `python` with `--check`, `--dump-ir` (print the IR), `--out`, `--package` and `--no-test`; `go` and `csharp` exit 2 (not implemented yet); `all` builds every implemented target | 0, 1, 2, 4 |
+| `beak conformance [--target T] [--dir DIR] [--filter TEXT] [--out DIR] [--verbose]` | (proposed, M4a) build the conformance suite for a target, run its examples with the target toolchain and compare with the manifest ([docs/conformance.md](docs/conformance.md)); prints failures and passed/deferred/failed counts | 0, 1, 2, 4 |
 | `beak fmt [PATH...] [--check] [--stdout]` | rewrite files to the canonical form and re-attach ids (`sync`) of files inside a project. `--check` lists files that would change; `--stdout` prints the formatted text | 0, 1 (parse error or difference), 4 |
 | `beak edit [FILE\|-]` | apply one edit batch (section 5.4) atomically and print the JSON reply and the file's diagnostics (JSON) | 0 (applied, clean), 1 (applied, diagnostics), 2, 3, 4 |
 | `beak show [PATH] [--ids] [--node ID] [--effects]` | print the canonical text, or with `--ids` the edit view; the first line is a note `-- src/plan.beak sum 3f9a1c07`. `--node` prints one node and its children. `--effects` prints each function's effects and the module's inferred `needs` | 0, 1, 2 (unknown id) |
@@ -574,8 +578,10 @@ Status: decided (the pipeline shape; source maps and the LLM-assisted pass by D1
 
 Source → lexer and parser (grammar.md) → AST with ids from the sidecar → name resolution → type
 check (refinements, exhaustiveness) → effect check → contract rules → lowering to the **IR** →
-reference interpreter or per-target emitter. (M3: the interpreter runs the checked tree and the
-checker's types directly; there is no separate IR yet, open item 41.)
+reference interpreter or per-target emitter. (M4a: the IR exists, `internal/ir`, specified in
+[docs/ir.md](docs/ir.md) as the contract for every emitter; the interpreter still runs the
+checked tree and the checker's types directly, open item 41, and the conformance suite ties the
+two together.)
 
 **The IR** is target-neutral, typed and small. Every IR node keeps the source node id, so diagnostics
 and target errors can point back to Beak (source maps). Lowering removes all sugar:
@@ -600,7 +606,9 @@ still pass).
 
 ## 15. Emitters
 
-Status: proposed.
+Status: proposed; implemented for Python (M4a, `internal/emit`, [docs/emitters.md](docs/emitters.md)).
+The implemented interface adds `MinVersion()` and passes `*ir.Program`; an optional `Runner`
+(toolchain lookup, compile check, running the examples) serves the conformance harness.
 
 An emitter turns the IR into target source. Interface, in Go:
 
@@ -680,7 +688,14 @@ Status: proposed.
   programs and a manifest; [docs/conformance.md](docs/conformance.md)) and the runtime rules
   ([docs/semantics.md](docs/semantics.md)); every example passes `beak test`. The benchmark tasks
   move to M8.
-- **M4**: Python emitter and prelude. **M5**: Go emitter. **M6**: C# emitter; conformance suite
+- **M4**: Python emitter and prelude, split in two. **M4a** (done): the target-neutral IR
+  ([docs/ir.md](docs/ir.md), `beak build --dump-ir`), the emitter interface and registry
+  ([docs/emitters.md](docs/emitters.md)), the Python emitter for the pure language and its runtime
+  library `beak_rt.py` ([docs/python-target.md](docs/python-target.md)), `beak build` and
+  `beak build --check`, and `beak conformance`, which passes every conformance program of the pure
+  language on Python (effects, fakes, tasks and specs are deferred). **M4b**: effects and fakes,
+  tasks and channels, generated property tests, the full conformance suite and the final
+  `dist/` layout. **M5**: Go emitter. **M6**: C# emitter; conformance suite
   passing on all three.
 - **M7**: the rest of `beak edit` (`append`, `move`, `rename`), `beak merge`, cheat-sheet
   teaching-cost measurement.
@@ -701,7 +716,8 @@ Status: proposed.
 
 ## 19. Open items
 
-Status: items 21 to 51 are decided (D11, 2026-12-18); items 1 to 20 are as marked. On 2026-12-17 the
+Status: items 21 to 51 are decided (D11, 2026-12-18); items 52 to 60 are open (found in M4a);
+items 1 to 20 are as marked. On 2026-12-17 the
 owner accepted the proposed answers to the twelve open items of the first v0.2 draft; they are
 decision D10 in [docs/decisions.md](docs/decisions.md) and are written into the sections above.
 Still open:
@@ -893,3 +909,39 @@ the behavior described here until the owner decides; details in
 51. **Trap locations.** *(decided, D11)* A trap points at the failing expression's position and at the id of the
     innermost line-level node (expressions have no ids); a trap inside a task points into the
     task's code. Proposed: keep.
+52. **Interpreter and runtime disagree outside the conformance suite** (found by M4a's runtime
+    tests against the Go interpreter). (a) Regex `\s`: docs/semantics.md section 9 includes `\v`,
+    Go's RE2 does not; the Python runtime follows the docs. (b) `json.decode` of text with a
+    trailing `]` or `}` after the value (`"1]"`) is `Ok` on the interpreter (Go's decoder) and `Err`
+    on Python, as the docs say. (c) `json.decode` into a `Str`-keyed map reports the first bad
+    member in random order on the interpreter (Go map order) and in key order on Python. (d) A
+    computed pattern with unbalanced parentheses (`")("`) compiles on the interpreter (it wraps the
+    text as `^(?:p)$`) and matches `""`; Python rejects it, so it never matches.
+    Proposed: fix the interpreter to follow the docs in all four and add conformance programs.
+53. **`parse_float("5.")`** is `Some(5.0)` on both targets (Go's parser), while docs/semantics.md
+    gives the grammar `digits[.digits]`. Proposed: document the trailing point as accepted.
+54. **POSIX classes after the first class item.** `[a[:digit:]]` is accepted by `types.ReDialectOK`
+    (and RE2), although the dialect excludes POSIX classes. Proposed: reject it as `E223` too.
+55. **Trap messages on Python.** Trap codes always match the interpreter, but Int overflow,
+    division by zero and index traps name no source location on Python (the runtime operations
+    take none), and JSON syntax error texts come from Python's parser. Only codes are compared by
+    the conformance suite. Proposed: keep codes as the contract; pass locations in M4b if the cost
+    is acceptable (it adds an argument to every arithmetic call).
+56. **Python emitter limits (M4a).** Dec literal patterns in `match` and guards that need
+    statements (a block `if` or `match` inside a guard) are reported as "not supported" by the
+    emitter; no example or conformance program uses them. Proposed: lower such arms to an
+    `if`/`elif` chain in M4b.
+57. **Python `dist/` layout.** `dist/python/` holds `beak_rt.py` next to one package per project
+    (`dist/python/<package>/`, with `__main__.py` running the examples); there is no
+    `pyproject.toml` yet (see item 1). Proposed: keep this layout and decide the project file with
+    item 1 in M4b.
+58. **Emitter interface.** The implemented interface (section 15) passes `*ir.Program`, adds
+    `MinVersion()` and an optional `Runner` (toolchain, compile, run examples) for the
+    conformance harness. Proposed: adopt it as section 15.
+59. **`beak conformance`** is a new command (M4a), like `beak run` not in the D10 command list.
+    Proposed: keep it as a proposed toolchain command.
+60. **Representation choices for Python** (docs/python-target.md): `List` is `tuple`, `Map` a
+    runtime class `rt.Map`, records and cases frozen slotted dataclasses (one class per enum case),
+    `Opt`/`Result` runtime classes, names that clash with Python keywords or builtins get a
+    trailing `_`. Proposed: keep; they are visible in every generated file and hard to change
+    after M4b.
