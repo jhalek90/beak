@@ -1,6 +1,6 @@
 # CLAUDE.md: rules for agents working on Beak
 
-Beak is an agent-first language whose toolchain compiles `.beak` to Go, Python and C#. See `spec.md` (v0.2). Status: M1a done (lexer, parser, AST, `beak check` for syntax only); see `docs/architecture.md`.
+Beak is an agent-first language whose toolchain compiles `.beak` to Go, Python and C#. See `spec.md` (v0.2). Status: M1a and M1b done (lexer, parser, AST, `beak check` for syntax only, `beak fmt`, the id sidecar with `beak show --ids` and `beak sync`, a first `beak edit`); see `docs/architecture.md`.
 
 ## Public-repo rule (most important)
 
@@ -19,12 +19,13 @@ Mentioning Corvid (the public dashboard this is built with) is fine.
 
 - License: Apache-2.0 (`LICENSE`, `NOTICE`). Do not add code under another license.
 - The toolchain is written in Go 1.26 (`go.mod`, module `github.com/jhalek90/beak`), standard library only: no third-party modules.
-- Layout: `spec.md`; `docs/` (`grammar.md`, `cheatsheet.md`, `decisions.md`, `experiments/`); `examples/` (reference programs in the final syntax); `cmd/beak/` (the CLI); `internal/` (`lexer`, `parser`, `ast`, `diag`, `help`); `testdata/` (lexer and parser goldens); `dist/` (generated per target, COMMITTED, never hand-edited); `tests/`. In Beak projects: `beak.toml`, `src/*.beak`, `.beak/ids/` (id sidecar, COMMITTED) and `.beak/cache/` (ignored).
+- Layout: `spec.md`; `docs/` (`grammar.md`, `format.md`, `ids.md`, `edit-protocol.md`, `cheatsheet.md`, `decisions.md`, `experiments/`); `examples/` (reference programs in the final syntax); `cmd/beak/` (the CLI); `internal/` (`lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit`); `testdata/` (lexer, parser and formatter goldens); `dist/` (generated per target, COMMITTED, never hand-edited); `tests/`. In Beak projects: `beak.toml`, `src/*.beak`, `.beak/ids/` (id sidecar, COMMITTED) and `.beak/cache/` (ignored).
 
 ## Language conventions
 
 - Source files use the `.beak` extension; one module per file, module name = file name.
-- Syntax A (indentation + English keywords) in the canonical tight format: 2-space indent, one statement per line, no optional spaces (`f(a+1,x:Int)`), 3+ stage pipelines one `|>` per line at +2. Write every `.beak` file in that form; `docs/grammar.md` section 2.7 has the exact rules.
+- Syntax A (indentation + English keywords) in the canonical tight format: 2-space indent, one statement per line, no optional spaces (`f(a+1,x:Int)`), 3+ stage pipelines one `|>` per line at +2. Write every `.beak` file in that form and run `beak fmt` on it (`beak fmt --check examples` must list nothing); `docs/format.md` has the exact rules.
+- Never hand-edit `.beak/ids/` sidecars: `beak sync`, `beak fmt` and `beak edit` write them (`docs/ids.md`). After editing a `.beak` file in a project by hand, run `beak sync` and commit the sidecar with it.
 - No ids in `.beak` text (they live in `.beak/ids/`); no comments except one-line `--` agent notes and `intent "..."` strings.
 - Approved decisions are D1-D10 in `docs/decisions.md`. Never change one silently: add an open item to `spec.md` section 19 and ask the owner on the board.
 - Keep the cheat sheet (`docs/cheatsheet.md`) under about 1.2k tokens and in step with the grammar.
@@ -51,8 +52,9 @@ Legitimate hits (for example this list, or the word "vendor" in a rule) are fine
 - Syntax experiment results are in `docs/experiments/syntax/REPORT.md` (style A was then chosen, D4). Experiment tools: `docs/experiments/syntax/tools/README.md`. Token counts use tiktoken 0.14 `o200k_base` as an offline proxy, installed in a venv outside the repo (`<venv-python> docs/experiments/syntax/tools/count_tokens.py FILE...` counts single files); never commit a venv or `go.mod` there. The system Python's tiktoken may be too old for `o200k_base`.
 - `docs/experiments/grammar-check/check_grammar.py` was a throwaway Python checker for the grammar; the Go parser (`beak check`, M1a) replaces it. It may stay as history but need not pass; the Go toolchain never depends on Python.
 - The word "lambda" in grammar docs is the language construct and is a legitimate hit of the banned-word scan.
-- Go checks: `go build ./... && go vet ./... && go test ./...`, and `gofmt -l cmd internal` must print nothing. `go test ./...` also runs the experiment's baseline Go packages under `docs/experiments/` (they pass; leave them). On a Windows CRLF checkout `gofmt -l .` lists those baseline files: check `cmd internal` only.
-- Golden files: after an intended change to token dumps, AST dumps or syntax diagnostics, run `go test ./internal/lexer ./internal/parser -update` and review the diff in `testdata/`. Every file in `examples/` must parse with zero errors (`TestExamplesParse`).
-- Fuzz: `go test ./internal/parser -run '^$' -fuzz FuzzParse -fuzztime 60s`; a failing input lands in `internal/parser/testdata/fuzz/` and is committed with the fix. Bench: `go test ./internal/parser -run '^$' -bench . -benchmem`.
+- Go checks: `go build ./... && go vet ./... && go test ./...`, and `gofmt -l cmd internal` must print nothing. `go test ./...` also runs the experiment's baseline Go packages under `docs/experiments/` (they pass; leave them). On a Windows CRLF checkout (`core.autocrlf`) `gofmt -l` lists every file; check LF copies instead: `for f in $(find cmd internal -name '*.go'); do tr -d '\r' < $f | gofmt -l; done` must print nothing.
+- Golden files: after an intended change to token dumps, AST dumps, syntax diagnostics or the format, run `go test ./internal/lexer ./internal/parser ./internal/format -update` and review the diff in `testdata/`. Every file in `examples/` must parse with zero errors (`TestExamplesParse`) and be canonical (`TestExamplesCanonical`). A new AST field that holds a position or a layout choice must be skipped in `ast.Equal` (`internal/ast/equal.go`), or the formatter round-trip tests fail.
+- Fuzz: `go test ./internal/parser -run '^$' -fuzz FuzzParse -fuzztime 60s` (likewise `./internal/format` `FuzzFormat`, `./internal/ids` `FuzzSync`); a failing input lands in the package's `testdata/fuzz/` and is committed with the fix. Bench: `go test ./internal/parser ./internal/format -run '^$' -bench . -benchmem`.
+- Sidecars and `beak sync`/`show --ids`/`edit` need a `beak.toml` at or above the file; `examples/` has none, so it has no sidecars. To try ids on the examples, copy them into a temporary project (a dir with `beak.toml` and `src/`).
 - `internal/help/topics/cheatsheet.md` is a copy of `docs/cheatsheet.md` (Go embed cannot reach `docs/`); copy it over when the cheat sheet changes (`TestCheatsheetInSync` fails otherwise).
 - New E-codes go in `internal/diag/codes_eNxx.go` (one file per range) and in `spec.md` section 13; see `docs/architecture.md`.

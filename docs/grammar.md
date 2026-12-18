@@ -17,7 +17,8 @@ is a remark. The plain EBNF, without the prose, is in [grammar.ebnf](grammar.ebn
 
 - A source file is UTF-8 without a byte-order mark. Its extension is `.beak`. One file holds one
   module.
-- Lines end with `\n`. The lexer also accepts `\r\n` and treats it as `\n`. The formatter writes `\n`.
+- Lines end with `\n`. The lexer also accepts `\r\n` and treats it as `\n`; a lone `\r` is
+  whitespace. The formatter writes `\n`.
 - Tabs are an error outside string literals (`E101`). Indentation is spaces only.
 - The canonical file ends with exactly one `\n` and has no trailing spaces.
 
@@ -157,7 +158,9 @@ line. Indentation works like Python's, with these rules:
 
 ### 2.7 Canonical tight format (D6)
 
-`beak fmt` writes exactly one spelling of every program:
+`beak fmt` writes exactly one spelling of every program. [format.md](format.md) states every rule
+in full, with examples, and lists what the formatter keeps as written (spec.md section 19, items
+12 and 13):
 
 - 2-space indentation, one statement per line, no trailing spaces, one blank line between top-level
   definitions, no blank lines inside a definition, notes kept on their own lines (D7).
@@ -166,14 +169,16 @@ line. Indentation works like Python's, with these rules:
   keyword (`let x`, `fn f`, `needs none`, `not x`, `a and b`, `x is Create`, `k in m`,
   `if c then a else b`), and between `len`/`re` and their argument in a refinement. There is no
   space before `!{`. Two more exceptions: `- -x` keeps a space (section 2.5) and a closing `>` of a `<...>` list
-  keeps a space before `=` (section 2.4).
+  keeps a space before `=` (section 2.4). A keyword keeps its space before `(`: `not (a)`
+  *(proposed)*.
 - **Pipelines:** a pipeline with three or more `|>` stages that is a whole statement, or the whole
   right side of `let`, `var`, an assignment or `return`, puts each stage on its own line, starting
   with `|>`, at the statement's indentation +2. Shorter pipelines, and pipelines inside other
   expressions, stay on one line (D10).
 - **Enums:** an enum whose cases have no payload is written on one line (`enum Step=A|B|C`); an enum
   with any payload is written one case per line with a leading `|` (D10, the rule for D6's "long
-  enums").
+  enums"). An enum without payloads whose cases carry notes keeps one case per line, so the notes
+  stay with their cases *(proposed)*.
 - **Tables** (section 4.9) are written one row per line. Nothing else spans lines: lists, maps,
   records and calls stay on one line however long they are (there is no line-width limit).
 - Order inside a function: `intent`, then `req` lines, then `ens` lines, then the body. Order in a
@@ -186,8 +191,11 @@ line. Indentation works like Python's, with these rules:
 
 The canonical text carries no ids. `beak show --ids` prints an **edit view**: the same text with
 ` #<id>` appended to the first line of every node that has an id (section 5.2 of `spec.md` lists the
-node kinds). An id is 1 to 3 base-36 characters (`#7`, `#1k`). The edit view is for reading only;
-the parser accepts it only in `beak sync --from-view` (*proposed*), and everywhere else `#` is `E102`.
+node kinds; [ids.md](ids.md) the exact list). An id is 1 to 3 base-36 characters (`#7`, `#1k`).
+A node whose first line ends inside a multi-line raw string gets its id on the line that closes the
+string *(proposed)*. The first line of the view is a note `-- <file> sum <checksum>`. The edit view
+is for reading only; the parser accepts it only in `beak sync --from-view` (*proposed*, not built
+yet), and everywhere else `#` is `E102`.
 
 ## 3. Modules, imports and top-level definitions
 

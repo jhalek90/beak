@@ -1,20 +1,23 @@
-# Toolchain architecture (M1a)
+# Toolchain architecture (M1a, M1b)
 
 The `beak` toolchain is written in Go, standard library only. In milestone M1a it reads `.beak`
-files, builds a syntax tree and reports syntax errors as data. Later milestones add the
-formatter and id sidecar (M1b), name resolution and type checking (M2), and so on (spec.md
-section 18).
+files, builds a syntax tree and reports syntax errors as data. M1b adds the canonical formatter,
+the node-id sidecar and edits by id. Later milestones add name resolution and type checking (M2),
+and so on (spec.md section 18).
 
 ## Packages
 
 | package | job |
 |---|---|
-| `cmd/beak` | the CLI: `check`, `explain`, `help`, `--version`; argument handling and exit codes |
+| `cmd/beak` | the CLI: `check`, `fmt`, `show`, `sync`, `edit`, `explain`, `help`, `--version`; argument handling and exit codes |
 | `internal/lexer` | source text to tokens: layout tokens, literals, string parts, attached notes |
 | `internal/parser` | tokens to an `ast.File`, with error recovery; never panics |
 | `internal/ast` | node types, spans, id slots, notes; `Dump` prints the stable S-expression form |
 | `internal/diag` | the `Diagnostic` type, its text and JSON forms, the per-file `List`, the code table |
 | `internal/help` | `beak help` pages, embedded with `go:embed` |
+| `internal/format` | tree to canonical text (docs/format.md), plus the line range of every line-level node |
+| `internal/ids` | id-bearing nodes, the `.beak/ids/` sidecar, re-attaching ids (`sync`), the edit view (docs/ids.md) |
+| `internal/edit` | edit batches by id: replace, insert, delete (docs/edit-protocol.md) |
 
 ## Data flow
 
@@ -24,7 +27,26 @@ file bytes
   -> parser               *ast.File (+ diagnostics E103-E109, E202)
   -> diag.List            sorted by position, at most 50 errors per file
   -> cmd/beak             text lines or JSON lines on stdout, exit code
+
+*ast.File
+  -> format.File          canonical text + line range per line-level node
+  -> ids.Collect          id-bearing nodes: path, kind, name, first-line fingerprint
+  -> ids.Reconcile        ids from the old sidecar (or fresh), report     (beak sync, fmt)
+  -> ids.Attach           ids from a sidecar whose sum matches            (beak show --ids, edit)
+  -> ids.EditView         canonical text with " #id" on first lines
 ```
+
+**Formatter.** One pass over the tree into a list of lines. The writer adds the only spaces the
+tight format keeps (between word characters, `- -`, `> =`); keywords add their own. String
+literals are copied from the source spelling, with the expressions inside `{...}` reprinted (the
+parser records their offsets in `ast.StrPart`). `ast.Equal` compares trees for the round-trip
+tests.
+
+**Ids.** The sidecar describes the canonical text; its `sum` is the SHA-256 prefix of that text,
+so a sidecar is valid exactly when the sum of the file's canonical text equals it. Matching rules
+and the file format are in docs/ids.md. `beak edit` splices the canonical text at node line
+ranges, reparses, reformats and carries ids over through a line map, so untouched nodes keep
+their ids exactly.
 
 **Lexer.** One pass over the bytes, no regular expressions. It emits `NEWLINE`, `INDENT` and
 `DEDENT` like Python's tokenizer (grammar.md section 2.6): blank and note-only lines emit
@@ -85,4 +107,8 @@ otherwise. A `List` drops a second error at the same position and anything after
 note tests; parser goldens for valid programs (`testdata/parser/valid/*.ast`), invalid programs
 (`testdata/parser/invalid/*.json`) and every example (`testdata/parser/examples/*.ast`); a check
 that every example parses with zero errors; note, span, dump-stability, CRLF and deep-nesting
-tests; CLI exit codes. `-update` rewrites goldens. Fuzzing and benchmarks: see CLAUDE.md.
+tests; CLI exit codes. M1b adds: formatter round-trip and idempotence over every example and
+valid test program, a golden file for the spacing rules (`testdata/format/`), sidecar and sync
+tests (add, remove, rename, move, insert plus edit, never reusing an id, determinism, corrupt
+files), edit tests and a CLI flow test in a temporary project. `-update` rewrites goldens.
+Fuzzing (`FuzzParse`, `FuzzFormat`, `FuzzSync`) and benchmarks: see CLAUDE.md.

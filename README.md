@@ -6,7 +6,7 @@ Beak does not aim to replace those languages. It aims to replace how agents writ
 
 ## Status
 
-Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestone M1a): a lexer and parser in Go with `beak check`, which reports **syntax errors only**. There is no type checker, interpreter or code generator yet. Each spec section says whether it is decided, proposed or open.
+Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a and M1b): a lexer and parser in Go with `beak check`, which reports **syntax errors only**, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`) and a first `beak edit` that changes code by node id. There is no type checker, interpreter or code generator yet. Each spec section says whether it is decided, proposed or open.
 
 ## Build and try it
 
@@ -29,6 +29,34 @@ E106 src/plan.beak:6:12 comparisons do not chain; join them with 'and'
 {"code":"E106","file":"src/plan.beak","at":"6:12","msg":"comparisons do not chain; join them with 'and'","got":"<"}
 ```
 
+### Format, ids and edits
+
+```
+bin/beak fmt examples --check          # lists files that are not canonical (none)
+bin/beak fmt src                       # rewrite in canonical form, re-attach ids
+bin/beak show src/plan.beak            # the canonical text
+bin/beak show --ids src/plan.beak      # the edit view: ids inline, checksum on the first line
+bin/beak show src/plan.beak --node 9   # one node and its children
+bin/beak sync src                      # after editing the text by hand: re-attach ids, report
+bin/beak edit < batch.json             # replace / insert / delete nodes by id
+```
+
+The canonical format is in [docs/format.md](docs/format.md): 2-space indentation, no optional
+spaces, long pipelines one stage per line. Ids, the `.beak/ids/` sidecar and how `beak sync`
+re-attaches ids after a text edit are in [docs/ids.md](docs/ids.md); the edit batch format is in
+[docs/edit-protocol.md](docs/edit-protocol.md). Ids, `sync`, `show --ids` and `edit` work for files
+in a project (a `beak.toml` at or above them). An excerpt of the edit view:
+
+```
+-- src/ingest.beak sum 10ee14af
+module ingest #1
+  intent "Accept sensor readings as JSON, store each key once, refuse readings from the future"
+  needs db,clock
+
+type Reading #2
+  key:Str{len 1..64} #3
+```
+
 Tests: `go test ./...`. Architecture and how to add an error code: [docs/architecture.md](docs/architecture.md).
 
 ## Repository layout
@@ -42,8 +70,9 @@ Tests: `go test ./...`. Architecture and how to add an error code: [docs/archite
 | `docs/experiments/` | The syntax experiment and a temporary grammar checker |
 | `examples/` | Complete example programs (they parse; nothing compiles them yet) |
 | `cmd/beak/` | The `beak` command |
-| `internal/` | Toolchain packages: `lexer`, `parser`, `ast`, `diag`, `help` |
-| `testdata/` | Golden tests for the lexer and parser |
+| `internal/` | Toolchain packages: `lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit` |
+| `testdata/` | Golden tests for the lexer, parser and formatter |
+| `docs/format.md`, `docs/ids.md`, `docs/edit-protocol.md` | The canonical format, node ids and the sidecar, edits by id |
 | `dist/` | Generated builds, committed (empty for now) |
 | `CLAUDE.md` | Rules for AI agents working on this repo |
 | `LICENSE`, `NOTICE` | Apache-2.0 |
@@ -52,7 +81,7 @@ Planned, not created yet: `tests/`.
 
 ## How it is meant to be used
 
-A Beak project is meant to look like this (planned, not implemented):
+A Beak project is meant to look like this (`beak.toml`, `src/` and `.beak/ids/` work today; `beak new` and `dist/` are planned):
 
 ```
 beak.toml        project name, version, targets

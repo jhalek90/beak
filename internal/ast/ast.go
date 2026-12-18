@@ -406,10 +406,13 @@ type StrLit struct {
 	Parts []*StrPart
 }
 
-// StrPart is literal text or an interpolated expression.
+// StrPart is literal text or an interpolated expression. For an expression, RawStart and RawEnd
+// are the byte offsets of its source text (between the braces) inside the literal's Raw.
 type StrPart struct {
-	Text string
-	X    Expr
+	Text     string
+	X        Expr
+	RawStart int
+	RawEnd   int
 }
 
 // Unary is `-x` or `not x`.

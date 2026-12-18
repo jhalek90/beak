@@ -702,7 +702,8 @@ func (p *Parser) strLit(interp bool, where string) *ast.StrLit {
 			p.report("E105", part.Pos, "interpolation is not allowed in "+where, "", "")
 			continue
 		}
-		s.Parts = append(s.Parts, &ast.StrPart{X: p.interpolated(part)})
+		s.Parts = append(s.Parts, &ast.StrPart{X: p.interpolated(part),
+			RawStart: part.Pos.Off - t.Pos.Off, RawEnd: part.End - t.Pos.Off})
 	}
 	s.Sp = ast.Span{Start: t.Pos, End: t.End}
 	return s
