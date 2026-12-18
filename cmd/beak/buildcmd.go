@@ -13,6 +13,7 @@ import (
 
 	"github.com/jhalek90/beak/internal/conform"
 	"github.com/jhalek90/beak/internal/emit"
+	_ "github.com/jhalek90/beak/internal/emit/golang" // registers the go target
 	_ "github.com/jhalek90/beak/internal/emit/python" // registers the python target
 	"github.com/jhalek90/beak/internal/ids"
 	"github.com/jhalek90/beak/internal/ir"
