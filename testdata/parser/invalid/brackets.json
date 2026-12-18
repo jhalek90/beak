@@ -1,0 +1,2 @@
+{"code":"E108","file":"brackets.beak","at":"6:10","msg":"unclosed '[' (the next definition starts on line 9)"}
+{"code":"E108","file":"brackets.beak","at":"11:4","msg":"']' without a matching open bracket"}

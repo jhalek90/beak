@@ -1,0 +1,13 @@
+module tokens
+  intent "Lexical errors"
+
+fn f()->Int
+  intent "tabs, ids, numbers, strings and a lone bang"
+	let a=1
+  let b=2 #k7
+  let c=99999999999999999999
+  let d=1.
+  let e="open
+  let g="{x" 
+  let h=if !true then 1 else 2
+  a

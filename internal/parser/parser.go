@@ -9,6 +9,7 @@ package parser
 import (
 	"fmt"
 	"runtime/debug"
+	"strings"
 
 	"github.com/jhalek90/beak/internal/ast"
 	"github.com/jhalek90/beak/internal/diag"
@@ -30,7 +31,24 @@ type Parser struct {
 	pending   []lexer.Note // notes passed inside a node, waiting for the next line-level node
 	prevEnd   int          // end offset of the last real token consumed
 	lastDecl  ast.Node
+	virtual   lexer.Token // the virtual NEWLINE given by tok after a line-ending expression
+	depth     int         // nesting depth of expressions, types, patterns and blocks
 }
+
+// maxDepth bounds recursion so that deeply nested input cannot overflow the stack.
+const maxDepth = 500
+
+// enter counts one level of nesting; call leave when done.
+func (p *Parser) enter() {
+	p.depth++
+	if p.depth > maxDepth {
+		p.depth = 0
+		p.report("E107", p.tok().Pos, "nesting is too deep (more than 500 levels)", "", "")
+		panic(stopAll{})
+	}
+}
+
+func (p *Parser) leave() { p.depth-- }
 
 // ParseFile parses one file. file is the path used in diagnostics. The tree is never nil, but
 // parts of it may be missing when there are errors.
@@ -67,11 +85,12 @@ var debugPanics = false
 func (p *Parser) raw() *lexer.Token { return &p.toks[p.pos] }
 
 // tok gives the current token; after a line-ending expression it is a virtual NEWLINE.
-func (p *Parser) tok() lexer.Token {
+func (p *Parser) tok() *lexer.Token {
 	if p.lineEnded {
-		return lexer.Token{Kind: lexer.NEWLINE, Pos: p.raw().Pos, End: p.raw().Pos.Off}
+		p.virtual = lexer.Token{Kind: lexer.NEWLINE, Pos: p.raw().Pos, End: p.raw().Pos.Off}
+		return &p.virtual
 	}
-	return p.toks[p.pos]
+	return &p.toks[p.pos]
 }
 
 func (p *Parser) kind() lexer.Kind {
@@ -94,7 +113,7 @@ func (p *Parser) at(k lexer.Kind) bool { return p.kind() == k }
 // next consumes the current token. Notes on it that no node claimed move to pending.
 func (p *Parser) next() lexer.Token {
 	if p.lineEnded {
-		t := p.tok()
+		t := *p.tok()
 		p.lineEnded = false
 		return t
 	}
@@ -149,10 +168,20 @@ func (p *Parser) base(start diag.Pos, notes []lexer.Note) ast.Base {
 // ---- errors ----
 
 func (p *Parser) report(code string, pos diag.Pos, msg, expected, got string) {
+	expected, got = plain(expected), plain(got)
 	p.diags.Add(diag.Diagnostic{Code: code, Pos: pos, Msg: msg, Expected: expected, Got: got})
 	if p.diags.Full() {
 		panic(stopAll{})
 	}
+}
+
+// plain removes the quotes around a single quoted token: "else" becomes else (expected and got
+// are Beak text).
+func plain(s string) string {
+	if len(s) >= 3 && s[0] == '"' && s[len(s)-1] == '"' && !strings.ContainsAny(s[1:len(s)-1], "\" ") {
+		return s[1 : len(s)-1]
+	}
+	return s
 }
 
 // fail reports an error and abandons the current line item.
@@ -304,6 +333,8 @@ func (p *Parser) top(f func()) {
 
 // block parses NEWLINE INDENT stmt {stmt} DEDENT.
 func (p *Parser) block() *ast.Block {
+	p.enter()
+	defer p.leave()
 	start := p.tok().Pos
 	p.expectBlockStart()
 	b := &ast.Block{}

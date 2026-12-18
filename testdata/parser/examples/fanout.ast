@@ -1,0 +1,81 @@
+(file
+  (module fanout
+    (intent "Score sensor batches on a fixed pool of worker tasks and merge the results")
+    (needs task))
+  (type Batch
+    (field sensor Str{len>=1})
+    (field values List<Int>))
+  (type Score
+    (field sensor Str)
+    (field total Int)
+    (field peak Int))
+  (fn score
+    (params (b Batch))
+    (ret Score)
+    (intent "Sum and maximum of one batch; an empty batch scores zero")
+    (body
+      (expr (record Score (sensor (. b sensor)) (total (call sum (. b values))) (peak (call unwrap_or (call max (. b values)) 0))))))
+  (fn worker
+    (params (jobs Chan<Batch>) (out Chan<Score>))
+    (effects !{task})
+    (intent "Score batches until the job channel is closed")
+    (body
+      (for (b) jobs
+        (expr (call send out (call score b))))))
+  (fn score_all
+    (params (batches List<Batch>) (workers Int{1..64}))
+    (ret List<Score>)
+    (effects !{task})
+    (intent "Fan batches out to the pool, fan scores back in, sorted by sensor")
+    (ens (== (call len result) (call len batches)))
+    (body
+      (note "-- both channels hold every batch, so no send ever blocks")
+      (let jobs Chan<Batch> (call chan (call len batches)))
+      (let out Chan<Score> (call chan (call len batches)))
+      (for (b) batches
+        (expr (call send jobs b)))
+      (expr (call close jobs))
+      (let pool (|> (call range 0 workers) (map (=> _ (spawn (call worker jobs out))))))
+      (for (t) pool
+        (expr (call wait t)))
+      (expr (call close out))
+      (var scores List<Score> (list))
+      (for (s) out
+        (assign scores (+ scores (list s))))
+      (expr (|> scores (sort_by (.sensor))))))
+  (fn first_or_stop
+    (params (data Chan<Score>) (stop Chan<Unit>))
+    (ret Opt<Score>)
+    (effects !{task})
+    (intent "Take the next score, unless a stop signal is already waiting")
+    (body
+      (select
+        (recv _ stop -> None)
+        (recv s data -> s))))
+  (fn stop_with_data_waiting
+    (params)
+    (ret Opt<Score>)
+    (effects !{task})
+    (intent "Both channels are ready; select takes the first ready arm in source order")
+    (body
+      (let data Chan<Score> (call chan 1))
+      (let stop Chan<Unit> (call chan 1))
+      (expr (call send data (record Score (sensor "s1") (total 1) (peak 1))))
+      (expr (call send stop ()))
+      (expr (call first_or_stop data stop))))
+  (example "three batches on two workers"
+    (given batches
+      (table Batch (sensor values)
+        (row "s2" (list 4 1))
+        (row "s1" (list 2 2 2))
+        (row "s3" (list))))
+    (expect (== (call score_all batches 2)
+      (table Score (sensor total peak)
+        (row "s1" 6 2)
+        (row "s2" 5 4)
+        (row "s3" 0 0)))))
+  (example "stop wins over data"
+    (expect (== (call stop_with_data_waiting) None)))
+  (spec "one score per batch whatever the pool size"
+    (forall (batches List<Batch>) (workers Int{1..8}))
+    (expect (== (call len (call score_all batches workers)) (call len batches)))))

@@ -1,0 +1,9 @@
+{"code":"E106","file":"syntax.beak","at":"6:12","msg":"comparisons do not chain; join them with 'and'","got":"<"}
+{"code":"E107","file":"syntax.beak","at":"7:11","msg":"expected an expression, got end of line","expected":"an expression","got":"end of line"}
+{"code":"E109","file":"syntax.beak","at":"8:11","msg":"a block 'match' cannot sit inside brackets; use inline arms 'match x|A->1|B->2' here","expected":"|","got":"0"}
+{"code":"E202","file":"syntax.beak","at":"11:9","msg":"an 'if' used as a value needs an 'else' block","expected":"else"}
+{"code":"E107","file":"syntax.beak","at":"13:7","msg":"expected a lower-case name, got 5","expected":"a lower-case name","got":"5"}
+{"code":"E107","file":"syntax.beak","at":"14:7","msg":"only a plain name can be assigned to","expected":"end of line","got":"="}
+{"code":"E108","file":"syntax.beak","at":"15:9","msg":"unclosed '[' (the next definition starts on line 18)"}
+{"code":"E107","file":"syntax.beak","at":"19:5","msg":"expected :, got Int","expected":":","got":"Int"}
+{"code":"E107","file":"syntax.beak","at":"27:1","msg":"an example or spec needs at least one expect line","expected":"expect","got":"end of block"}

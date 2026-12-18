@@ -1,0 +1,68 @@
+(file
+  (module retry
+    (intent "Retry with capped exponential backoff, as a pure state machine")
+    (needs none))
+  (type Policy
+    (field max_attempts Int{1..30})
+    (field base_ms Int{1..60_000})
+    (field cap_ms Int{>=1}))
+  (enum State block
+    (case Ready (attempt Int{>=1}))
+    (case Waiting (attempt Int{>=1}) (delay_ms Int{>=0}))
+    (case Succeeded (attempts Int{>=1}))
+    (case GaveUp (attempts Int{>=1})))
+  (enum Signal
+    (case Success)
+    (case Failure)
+    (case TimerFired))
+  (fn backoff
+    (params (p Policy) (attempt Int{1..30}))
+    (ret Int{>=0})
+    (intent "Delay before the next try: base doubled per attempt, capped")
+    (ens (<= result (. p cap_ms)))
+    (body
+      (note "-- the refinements keep base_ms*2^29 inside Int, so this cannot overflow")
+      (expr (call min (. p cap_ms) (* (. p base_ms) (call pow 2 (- attempt 1)))))))
+  (fn step
+    (params (p Policy) (state State) (signal Signal))
+    (ret Result<State,Str>)
+    (intent "One transition; an unexpected signal is an error")
+    (body
+      (expr
+        (match state signal
+          (arm ((Ready a) Success) -> (Ok (Succeeded a)))
+          (note "-- the guarded arm must stay above the plain Failure arm")
+          (arm ((Ready a) Failure if (>= a (. p max_attempts))) -> (Ok (GaveUp a)))
+          (arm ((Ready a) Failure) -> (Ok (Waiting a (call backoff p a))))
+          (arm ((Waiting a _) TimerFired) -> (Ok (Ready (+ a 1))))
+          (arm (_ _) -> (Err (str "bad signal " {(. signal name)} " in state " {(. state name)})))))))
+  (fn run
+    (params (p Policy) (signals List<Signal>))
+    (ret Result<State,Str>)
+    (intent "Start at Ready(1) and apply signals, stopping at the first error")
+    (body
+      (var state (Ready 1))
+      (for (s) signals
+        (assign state (? (call step p state s))))
+      (expr (Ok state))))
+  (fn total_wait
+    (params (p Policy) (attempts Int{1..30}))
+    (ret Int{>=0})
+    (intent "Sum of all delays before the given attempt")
+    (body
+      (expr (|> (|> (call range 1 attempts) (map (=> a (call backoff p a)))) sum))))
+  (example "succeeds on the third try"
+    (given p (record Policy (max_attempts 3) (base_ms 100) (cap_ms 1000)))
+    (expect (== (call run p (list Failure TimerFired Failure TimerFired Success)) (Ok (Succeeded 3))))
+    (expect (== (call backoff p 3) 400))
+    (expect (== (call total_wait p 3) 300)))
+  (example "gives up after the last attempt"
+    (given p (record Policy (max_attempts 2) (base_ms 100) (cap_ms 150)))
+    (expect (== (call run p (list Failure TimerFired Failure)) (Ok (GaveUp 2))))
+    (expect (== (call backoff p 2) 150)))
+  (example "success while waiting is an error"
+    (given p (record Policy (max_attempts 3) (base_ms 100) (cap_ms 1000)))
+    (expect (== (call run p (list Failure Success)) (Err "bad signal Success in state Waiting"))))
+  (spec "backoff never exceeds the cap"
+    (forall (p Policy) (attempt Int{1..30}))
+    (expect (<= (call backoff p attempt) (. p cap_ms)))))

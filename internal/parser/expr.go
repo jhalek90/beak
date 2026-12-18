@@ -103,6 +103,9 @@ func (p *Parser) matchExpr(lineOK bool) ast.Expr {
 		return m
 	}
 	if !p.at(lexer.NEWLINE) {
+		if !lineOK && p.tok().Pos.Line > start.Line {
+			p.fail("E109", start, "a block 'match' cannot sit inside brackets; use inline arms 'match x|A->1|B->2' here", "|", p.tok().Describe())
+		}
 		p.unexpected(`"|" (inline arms) or end of line (block arms)`)
 	}
 	if !lineOK {
@@ -146,6 +149,8 @@ func (p *Parser) armHead(a *ast.Arm) {
 }
 
 func (p *Parser) pattern() ast.Pattern {
+	p.enter()
+	defer p.leave()
 	start := p.tok().Pos
 	switch p.kind() {
 	case lexer.WILD:
@@ -192,6 +197,8 @@ func (p *Parser) pattern() ast.Pattern {
 
 // expr parses a level-1 expression: lambda, inline if, inline match, spawn or an or-expression.
 func (p *Parser) expr() ast.Expr {
+	p.enter()
+	defer p.leave()
 	start := p.tok().Pos
 	switch p.kind() {
 	case lexer.LOWER, lexer.WILD:
@@ -282,6 +289,8 @@ func (p *Parser) andExpr() ast.Expr {
 }
 
 func (p *Parser) notExpr() ast.Expr {
+	p.enter()
+	defer p.leave()
 	if p.at(lexer.NOT) {
 		start := p.tok().Pos
 		p.next()
@@ -371,6 +380,8 @@ func (p *Parser) mulExpr() ast.Expr {
 }
 
 func (p *Parser) unary() ast.Expr {
+	p.enter()
+	defer p.leave()
 	if !p.at(lexer.MINUS) {
 		return p.postfix()
 	}

@@ -1,0 +1,49 @@
+(file
+  (module plan
+    (intent "Diff desired bin quantities against current ones and emit a plan")
+    (needs none))
+  (type Qty (alias Int{>=0}))
+  (enum Action block
+    (case Create (key Str) (qty Qty))
+    (case Update (key Str) (from Qty) (to Qty))
+    (case Delete (key Str)))
+  (fn plan
+    (params (desired Map<Str,Qty>) (current Map<Str,Qty>))
+    (ret List<Action>)
+    (intent "Create, update or delete so current becomes desired, sorted by key")
+    (ens (<= (call len result) (+ (call len desired) (call len current))))
+    (body
+      (note "-- on a Map, filter and map keep the keys and give back a Map")
+      (let changes (|> (|> (|> desired (filter (=> (k q) (!= (call get current k) (Some q))))) (map (=> (k q) (match (call get current k) | ((Some old) -> (Update k old q)) | (None -> (Create k q)))))) values))
+      (let removals (|> (|> (|> current keys) (filter (=> k (not (in k desired))))) (map (=> k (Delete k)))))
+      (expr (|> (+ changes removals) (sort_by (.key))))))
+  (fn apply
+    (params (current Map<Str,Qty>) (actions List<Action>))
+    (ret Map<Str,Qty>)
+    (intent "Replay a plan on a map of quantities")
+    (body
+      (expr (|> actions (fold current (=> (m a) (match a | ((Create k q) -> (call put m k q)) | ((Update k _ q) -> (call put m k q)) | ((Delete k) -> (call remove m k)))))))))
+  (fn counts
+    (params (actions List<Action>))
+    (ret Str)
+    (intent "One-line summary of a plan")
+    (body
+      (let c (|> (|> actions (filter (=> a (is a Create)))) len))
+      (let u (|> (|> actions (filter (=> a (is a Update)))) len))
+      (let d (|> (|> actions (filter (=> a (is a Delete)))) len))
+      (expr (str "create=" {c} " update=" {u} " delete=" {d}))))
+  (example "create, update and delete"
+    (given desired (map (: "A1" 5) (: "B2" 3) (: "C3" 0)))
+    (given current (map (: "B2" 3) (: "C3" 2) (: "D4" 1)))
+    (expect (== (call plan desired current) (list (Create "A1" 5) (Update "C3" 2 0) (Delete "D4"))))
+    (expect (== (call counts (call plan desired current)) "create=1 update=1 delete=1")))
+  (example "nothing to do"
+    (given same (map (: "A1" 1)))
+    (expect (== (call plan same same) (list)))
+    (expect (== (call counts (list)) "create=0 update=0 delete=0")))
+  (spec "applying the plan reaches the desired state"
+    (forall (desired Map<Str,Qty>) (current Map<Str,Qty>))
+    (expect (== (call apply current (call plan desired current)) desired)))
+  (spec "a plan never repeats a key"
+    (forall (desired Map<Str,Qty>) (current Map<Str,Qty>))
+    (expect (== (|> (|> (|> (call plan desired current) (map (.key))) distinct) len) (call len (call plan desired current))))))

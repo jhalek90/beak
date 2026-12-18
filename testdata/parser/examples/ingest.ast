@@ -1,0 +1,68 @@
+(file
+  (module ingest
+    (intent "Accept sensor readings as JSON, store each key once, refuse readings from the future")
+    (needs db clock))
+  (type Reading
+    (field key Str{len 1..64})
+    (field sensor Str{len>=1})
+    (field value Float)
+    (field at Int{>=0}))
+  (type Tally
+    (field written Int{>=0})
+    (field skipped Int{>=0})
+    (field rejected Int{>=0}))
+  (fn store_all
+    (params (rows List<Reading>) (now Int{>=0}))
+    (ret Result<Tally,Str>)
+    (effects !{db.read,db.write})
+    (intent "Insert new keys, skip known keys, reject readings stamped after now")
+    (note "-- on Ok, result is the Tally; on Err the contract does not apply")
+    (ens (== (+ (+ (. result written) (. result skipped)) (. result rejected)) (call len rows)))
+    (body
+      (var written 0)
+      (var skipped 0)
+      (var rejected 0)
+      (for (r) rows
+        (expr
+          (if
+            (branch (> (. r at) now)
+              (assign rejected (+ rejected 1)))
+            (branch (? (call (. db has) "readings" (. r key)))
+              (assign skipped (+ skipped 1)))
+            (else
+              (expr (? (call (. db insert) "readings" (. r key) r)))
+              (assign written (+ written 1))))))
+      (expr (Ok (record Tally (written) (skipped) (rejected))))))
+  (fn handle
+    (params (request Request))
+    (ret Response)
+    (effects !{db.read,db.write,clock})
+    (intent "POST a JSON array of readings; reply with the tally as JSON")
+    (body
+      (expr
+        (if
+          (branch (!= (. request method) "POST")
+            (return (call (. http reply) 405 (map (: "error" "method not allowed")))))))
+      (let parsed Result<List<Reading>,Str> (call (. json decode) (. request body)))
+      (expr
+        (match parsed
+          (arm ((Err msg)) -> (call (. http reply) 400 (map (: "error" msg))))
+          (arm ((Ok rows))
+            (expr
+              (match (call store_all rows (call (. clock now)))
+                (arm ((Ok t)) -> (call (. http reply) 200 t))
+                (arm ((Err msg)) -> (call (. http reply) 500 (map (: "error" msg)))))))))))
+  (example "new keys are written, known keys skipped"
+    (given db (call memdb (map (: "readings" (list "k1")))))
+    (given clock (call fixed_clock 100))
+    (given body (str rawblock "[{\"key\":\"k1\",\"sensor\":\"s1\",\"value\":1.5,\"at\":10},\n {\"key\":\"k2\",\"sensor\":\"s1\",\"value\":2.0,\"at\":20},\n {\"key\":\"k3\",\"sensor\":\"s2\",\"value\":0.5,\"at\":30}]"))
+    (expect (== (call handle (record Request (method "POST") (body))) (call (. http reply) 200 (record Tally (written 2) (skipped 1) (rejected 0))))))
+  (example "readings from the future are rejected"
+    (given db (call memdb (map (: "readings" (list)))))
+    (given clock (call fixed_clock 100))
+    (given body (str rawblock "[{\"key\":\"k9\",\"sensor\":\"s1\",\"value\":3.0,\"at\":500}]"))
+    (expect (== (call handle (record Request (method "POST") (body))) (call (. http reply) 200 (record Tally (written 0) (skipped 0) (rejected 1))))))
+  (example "wrong method and bad JSON"
+    (given db (call memdb (map (: "readings" (list)))))
+    (expect (== (. (call handle (record Request (method "GET") (body ""))) status) 405))
+    (expect (== (. (call handle (record Request (method "POST") (body (str raw "[{")))) status) 400))))

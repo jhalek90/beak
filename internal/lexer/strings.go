@@ -10,6 +10,25 @@ import (
 func (l *Lexer) lexString() {
 	start := l.pos()
 	l.adv(1)
+	// fast path: plain ASCII text up to the closing quote needs no copy
+	i := l.off
+	for i < l.end {
+		c := l.src[i]
+		if c == '"' || c == '\\' || c == '{' || c == '}' || c == '\n' || c == '\r' || c >= 0x80 {
+			break
+		}
+		i++
+	}
+	if i < l.end && l.src[i] == '"' {
+		vpos := l.pos()
+		text := l.src[l.off:i]
+		l.adv(i - l.off + 1)
+		t := l.emit(STRING, start)
+		if text != "" {
+			t.Parts = []StrPart{{Text: text, Pos: vpos, End: i}}
+		}
+		return
+	}
 	var parts []StrPart
 	var buf strings.Builder
 	litPos := l.pos()
@@ -52,7 +71,12 @@ loop:
 				continue
 			}
 			flush()
-			if !l.interpolation(&parts) {
+			switch l.interpolation(&parts) {
+			case interpClosedString:
+				closed = true
+				break loop
+			case interpAbort:
+				closed = true // already reported
 				break loop
 			}
 			litPos = l.pos()
@@ -84,8 +108,14 @@ loop:
 	t.Parts = parts
 }
 
-// interpolation reads {expr} starting at '{'. It returns false when the string cannot go on.
-func (l *Lexer) interpolation(parts *[]StrPart) bool {
+const (
+	interpOK           = iota // the string goes on
+	interpClosedString        // a '"' ended the string inside the braces (reported)
+	interpAbort               // end of line or input inside the braces (reported)
+)
+
+// interpolation reads {expr} starting at '{'.
+func (l *Lexer) interpolation(parts *[]StrPart) int {
 	open := l.pos()
 	l.adv(1)
 	exprPos := l.pos()
@@ -105,24 +135,28 @@ func (l *Lexer) interpolation(parts *[]StrPart) bool {
 					*parts = append(*parts, StrPart{IsExpr: true, Text: text, Pos: exprPos, End: l.off})
 				}
 				l.adv(1)
-				return true
+				return interpOK
 			}
 		case '"':
-			l.errorf("E105", l.pos(), "a string literal cannot appear inside '{...}' interpolation")
-			return false
+			l.errorf("E105", open, "unclosed '{' in a string (or a string literal inside '{...}', which is not allowed; write '{{' for a literal brace)")
+			l.adv(1)
+			return interpClosedString
 		case '\n':
 			l.errorf("E105", open, "unclosed '{' in a string interpolation")
-			return false
+			return interpAbort
 		case '-':
 			if l.peek(1) == '-' {
 				l.errorf("E105", l.pos(), "a note cannot appear inside '{...}' interpolation")
-				return false
+				for l.off < l.end && l.src[l.off] != '\n' {
+					l.advAny()
+				}
+				return interpAbort
 			}
 		}
 		l.advAny()
 	}
 	l.errorf("E105", open, "unclosed '{' in a string interpolation")
-	return false
+	return interpAbort
 }
 
 func (l *Lexer) escape(buf *strings.Builder) {

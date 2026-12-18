@@ -7,6 +7,8 @@ import (
 
 // typ parses a type (grammar section 4.1).
 func (p *Parser) typ() ast.Type {
+	p.enter()
+	defer p.leave()
 	start := p.tok().Pos
 	switch p.kind() {
 	case lexer.LPAREN:

@@ -1,0 +1,110 @@
+module constructs
+  intent "Every construct of the grammar once, with synthetic data"
+  needs db.read,task
+
+use shapes
+
+type Box<T>=List<T>
+
+type Pair<A,B>
+  left:A
+  right:B
+
+type Code=Str{len 3..8,re r"[A-Z0-9]+"}
+
+type Score=Int{>=0,<=100}
+
+type Ratio=Float{-1.5..1.5}
+
+type Handler=Fn(Int,Str)->(Opt<Int>)!{db.read}
+
+enum Light=Red|Amber|Green
+
+enum Tree<T>
+  |Leaf
+  |Node(left:Tree<T>,value:T,right:Tree<T>)
+
+fn _helper(x:Int)->Int
+  -2*x+-9223372036854775808
+
+fn classify(n:Int,label:Str)->Str
+  intent "Literal patterns, guards, wildcards and an inline if"
+  req len(label)>0
+  ens len(result)>=1
+  match n,label
+    0,_->"zero"
+    -1,"neg"->"minus one"
+    k,_ if k>100->"big"
+    _,_->if n%2==0 then "even" else "odd"
+
+fn walk(t:Tree<Int>)->Int
+  intent "Block arms, nested match, qualified cases"
+  match t
+    Leaf->0
+    Tree.Node(l,v,r)->
+      let left=walk(l)
+      left+v+walk(r)
+
+fn loops(xs:List<Int>,m:Map<Str,Int>)->Int
+  intent "var, while, for with two binders, break, continue, return"
+  var total=0
+  var i=0
+  while i<len(xs)
+    i=i+1
+    if get(xs,0)==Some(0)
+      continue
+    else if i>10
+      break
+  for k,v in m
+    total=total+v
+  let _=total
+  if total<0
+    return 0
+  let grade=if total>50
+    "high"
+  else if total>10
+    "mid"
+  else
+    "low"
+  total
+
+fn values()->Unit!{task,db.read}
+  intent "Literals, records, maps, lambdas, pipes and tasks"
+  let nums=[1_000,0x1F,0xFFn,123n,1.5,2.5e-3,12.50d,5d]
+  let empty:Map<Str,Int> ={}
+  let typed:Map<Str,Int>={"a":1}
+  let rec=Pair{left:1,right:"x"}
+  let short=Pair{left:1,right}
+  let shape=shapes.Circle{radius:2}
+  let state=shapes.State.Open
+  let all=Light.all
+  let lit="code {rec.left} of {{x}} is {f(1,2)+3}"
+  let raw=r"^\d+$"
+  let first=()=>1
+  let one=(a)=>a+1
+  let two=(a,_)=>a
+  let check=nums|>map(x=>x*2)|>json.encode?|>filter(.ok.flag)
+  let is_red=Light.Red is Light.Red and not (1 in [1,2]) or false
+  let t=spawn work(1)
+  let ch:Chan<Int> =chan(0)
+  select
+    v=recv(ch)->log(v)
+    else->
+      log(())
+  let r=match get(m,"a")|Some(v) if v>0->v|Some(_)->0|None->-1
+  -- a note at the end of the block
+
+example "a table and a block value"
+  given rows=Pair[left,right]
+    1,"a"
+    2,"b"
+  given n:Int=if true
+    1
+  else
+    2
+  expect len(rows)==2
+  expect classify(0,"x")=="zero"
+
+spec "classify never returns an empty string"
+  forall n:Int,label:Str{len>=1}
+  expect len(classify(n,label))>0

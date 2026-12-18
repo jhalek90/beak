@@ -37,7 +37,7 @@ type Lexer struct {
 // Lex reads a whole file. Problems go to diags; the result always ends with EOF.
 func Lex(src string, diags *diag.List) []Token {
 	l := &Lexer{src: src, end: len(src), line: 1, col: 1, diags: diags, indents: []int{0}, stmtFirst: -1}
-	l.toks = make([]Token, 0, len(src)/4+8)
+	l.toks = make([]Token, 0, len(src)/3+16) // about one token per 3 bytes in real files
 	if strings.HasPrefix(src, "\uFEFF") {
 		l.errorf("E107", l.pos(), "byte-order mark at the start of the file (Beak files are UTF-8 without a BOM)")
 		l.off += 3
@@ -303,7 +303,7 @@ func (l *Lexer) lineStart() bool {
 			l.pendingNL = false
 			l.lineHasTokens = true
 			if indent <= l.stmtIndent || (indent-l.stmtIndent)%2 != 0 {
-				l.errorf("E103", diag.Pos{Off: l.off - indent, Line: l.line, Col: 1},
+				l.errorf("E103", l.pos(),
 					"a '|>' continuation line must be indented deeper than its statement by a multiple of 2 (statement at %d spaces, this line at %d)", l.stmtIndent, indent)
 			}
 			if len(l.pending) > 0 && l.stmtFirst >= 0 {
@@ -324,14 +324,25 @@ func (l *Lexer) lineStart() bool {
 		case indent == top:
 		case indent > top:
 			if indent != top+2 {
-				l.errorf("E103", diag.Pos{Off: l.off - indent, Line: l.line, Col: 1},
-					"indentation of %d spaces where %d was expected (blocks indent by exactly 2)", indent, top+2)
+				l.errorf("E103", p, "indentation of %d spaces where %d was expected (blocks indent by exactly 2)", indent, top+2)
 			}
 			l.indents = append(l.indents, indent)
 			l.layout(INDENT, p)
 		default:
+			// pop to the level of this line; a line between two levels stays in the inner one
+			target := 0
+			for i := len(l.indents) - 1; i >= 0; i-- {
+				if l.indents[i] <= indent {
+					target = i
+					break
+				}
+			}
+			if l.indents[target] != indent {
+				l.errorf("E103", p, "dedent to %d spaces does not match any enclosing block", indent)
+				target++
+			}
 			first := true
-			for len(l.indents) > 1 && l.indents[len(l.indents)-1] > indent {
+			for len(l.indents)-1 > target {
 				l.indents = l.indents[:len(l.indents)-1]
 				d := l.layout(DEDENT, p)
 				if first {
@@ -350,10 +361,6 @@ func (l *Lexer) lineStart() bool {
 						l.pending = rest
 					}
 				}
-			}
-			if l.indents[len(l.indents)-1] != indent {
-				l.errorf("E103", diag.Pos{Off: l.off - indent, Line: l.line, Col: 1},
-					"dedent to %d spaces does not match any enclosing block", indent)
 			}
 		}
 		l.stmtIndent = indent

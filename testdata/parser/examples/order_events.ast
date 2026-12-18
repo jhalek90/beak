@@ -1,0 +1,75 @@
+(file
+  (module order_events
+    (intent "Group order events and give each order a verdict")
+    (needs none))
+  (enum Step
+    (case Placed)
+    (case Packed)
+    (case Shipped)
+    (case Delivered))
+  (type Event
+    (field order Str{len>=1})
+    (field step Step)
+    (field at Int{>=0}))
+  (enum Verdict block
+    (case Complete)
+    (case Missing (steps List<Step>))
+    (case Duplicates (steps List<Step>)))
+  (type Report
+    (field order Str)
+    (field verdict Verdict)
+    (field events Int{>=1}))
+  (fn verdict
+    (params (steps List<Step>))
+    (ret Verdict)
+    (intent "Duplicates win over missing steps; both list steps in Step order")
+    (body
+      (let dups (|> Step.all (filter (=> s (> (call count steps s) 1)))))
+      (let missing (|> Step.all (filter (=> s (not (in s steps))))))
+      (expr
+        (if
+          (branch (> (call len dups) 0)
+            (return (Duplicates dups)))))
+      (expr
+        (if
+          (branch (> (call len missing) 0)
+            (return (Missing missing)))))
+      (expr Complete)))
+  (fn summarize
+    (params (events List<Event>))
+    (ret List<Report>)
+    (intent "One report per order, sorted by order")
+    (ens (<= (call len result) (call len events)))
+    (body
+      (note "-- group_by gives a Map, and values come back in sorted key order")
+      (expr (|> (|> (|> events (group_by (.order))) (map (=> (order evs) (record Report (order) (verdict (call verdict (|> evs (map (.step))))) (events (call len evs)))))) values))))
+  (fn lines
+    (params (reports List<Report>))
+    (ret List<Str>)
+    (intent "One text line per report: order, verdict name, event count")
+    (body
+      (expr (|> reports (map (=> r (str {(. r order)} " " {(. (. r verdict) name)} " " {(. r events)})))))))
+  (example "complete and missing"
+    (given evs
+      (table Event (order step at)
+        (row "ORD-1001" Placed 10)
+        (row "ORD-1002" Placed 12)
+        (row "ORD-1001" Packed 20)
+        (row "ORD-1001" Shipped 30)
+        (row "ORD-1002" Packed 31)
+        (row "ORD-1001" Delivered 40)))
+    (expect (== (call summarize evs)
+      (table Report (order verdict events)
+        (row "ORD-1001" Complete 4)
+        (row "ORD-1002" (Missing (list Shipped Delivered)) 2))))
+    (expect (== (call lines (call summarize evs)) (list "ORD-1001 Complete 4" "ORD-1002 Missing 2"))))
+  (example "duplicates win"
+    (given evs
+      (table Event (order step at)
+        (row "ORD-1003" Placed 1)
+        (row "ORD-1003" Placed 2)
+        (row "ORD-1003" Packed 3)))
+    (expect (== (call summarize evs) (list (record Report (order "ORD-1003") (verdict (Duplicates (list Placed))) (events 3))))))
+  (spec "every event is counted exactly once"
+    (forall (evs List<Event>))
+    (expect (== (call sum (|> (call summarize evs) (map (.events)))) (call len evs)))))

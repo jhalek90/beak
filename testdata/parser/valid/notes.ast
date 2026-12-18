@@ -1,0 +1,34 @@
+(file
+  (note "-- note before the module")
+  (module notes
+    (intent "Notes attach to the next node and are never dropped"))
+  (note "-- note before a type")
+  (type Item
+    (note "-- note before a field")
+    (field name Str)
+    (note "-- trailing note on a field")
+    (field qty Int))
+  (enum Kind block
+    (note "-- note before a case")
+    (case Small)
+    (case Large (size Int)))
+  (fn total
+    (params (items List<Item>))
+    (ret Int)
+    (intent "Sum quantities")
+    (body
+      (note "-- note before a statement")
+      (note "-- note inside a continuation")
+      (let qs (|> items (map (.qty))))
+      (note "-- trailing note on the last statement")
+      (expr (call sum qs))
+      (note-after "-- note after the last statement")))
+  (example "two items"
+    (note "-- note before a given")
+    (given xs
+      (table Item (name qty)
+        (note "-- note before a row")
+        (row "a" 1)
+        (row "b" 2)))
+    (expect (== (call total xs) 3))
+    (note-after "-- note at the end of the file")))
