@@ -1,0 +1,25 @@
+module retry
+type Policy {max_attempts:Int{1..30},base_ms:Int{1..60_000},cap_ms:Int{>=1}}
+enum State Ready(attempt:Int{>=1})|Waiting(attempt:Int{>=1},delay_ms:Int{>=0})|Succeeded(attempts:Int{>=1})|GaveUp(attempts:Int{>=1})
+enum Signal Success|Failure|TimerFired
+fn backoff(p:Policy,attempt:Int{1..30})->Int{>=0}
+fn step(p:Policy,state:State,signal:Signal)->Result<State,Str>
+fn run(p:Policy,signals:List<Signal>)->Result<State,Str>
+  var state:State
+  for s:Signal
+fn total_wait(p:Policy,attempts:Int{1..30})->Int{>=0}
+example "succeeds on the third try"
+  given p:Policy
+example "gives up after the last attempt"
+  given p:Policy
+example "success while waiting is an error"
+  given p:Policy
+spec "backoff never exceeds the cap"
+  param p:Policy
+  param attempt:Int{1..30}
+check 22:3 Int{>=0}
+check 22:32 Int{>=0}
+check 30:46 Int{1..30}
+check 31:39 Int{>=1}
+check 43:3 Int{>=0}
+check 43:39 Int{1..30}

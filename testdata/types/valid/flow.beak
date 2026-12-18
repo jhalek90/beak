@@ -1,0 +1,63 @@
+module flow
+  intent "Statements, matches, Opt and Result, tasks"
+  needs task
+
+enum Light=Red|Amber|Green
+
+type Job
+  id:Int
+  name:Str
+
+fn next(l:Light)->Light
+  intent "Exhaustive over a payload-free enum"
+  match l
+    Red->Green
+    Green->Amber
+    Amber->Red
+
+fn parse_all(xs:List<Str>)->Result<List<Int>,Str>
+  intent "Propagate the first failure with ?"
+  var out:List<Int> =[]
+  for x in xs
+    let n=ok_or(parse_int(x),"bad number {x}")?
+    out=out+[n]
+  Ok(out)
+
+fn label(n:Int,ok:Bool)->Str
+  intent "Literal patterns, guards and a wildcard"
+  match n,ok
+    0,_->"zero"
+    k,true if k>9->"big"
+    _,false->"no"
+    _,_->"other"
+
+fn by_name(jobs:List<Job>)->Map<Str,List<Job>>
+  intent "group_by with field shorthand"
+  jobs|>group_by(.name)
+
+fn total(m:Map<Str,Int>)->Int
+  intent "for over a map"
+  var t=0
+  for _,v in m
+    t=t+v
+  t
+
+fn run(jobs:List<Job>)->List<Int>!{task}
+  intent "Spawn and wait"
+  let tasks=jobs|>map(j=>spawn work(j))
+  tasks|>map(t=>wait(t))
+
+fn work(j:Job)->Int!{task}
+  intent "One job"
+  j.id
+
+fn drain(ch:Chan<Int>)->Opt<Int>!{task}
+  intent "select gives an Opt per arm"
+  select
+    v=recv(ch)->v
+    else->None
+
+example "lights cycle"
+  given l=Red
+  expect next(next(next(l)))==l
+  expect parse_all(["1","x"])==Err("bad number x")

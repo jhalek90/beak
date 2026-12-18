@@ -1,0 +1,11 @@
+module refine
+type Qty = Int{>=0}
+type Pct = Int{0..100}
+type Code = Str{len 3..3,re r"[A-Z]+"}
+fn widen(p:Int{0..100})->Int{>=0}
+fn narrow(q:Int{>=0})->Int{0..100}
+fn literal()->Int{0..100}
+fn folded()->Int{>=0}
+fn code()->Str{len 3..3,re r"[A-Z]+"}
+fn count(xs:List<Int>)->Int{>=0}
+check 17:3 Int{0..100}

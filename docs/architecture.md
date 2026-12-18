@@ -1,9 +1,9 @@
-# Toolchain architecture (M1a, M1b)
+# Toolchain architecture (M1a, M1b, M2a)
 
 The `beak` toolchain is written in Go, standard library only. In milestone M1a it reads `.beak`
 files, builds a syntax tree and reports syntax errors as data. M1b adds the canonical formatter,
-the node-id sidecar and edits by id. Later milestones add name resolution and type checking (M2),
-and so on (spec.md section 18).
+the node-id sidecar and edits by id. M2a adds name resolution and type checking; effects and
+contracts (M2b) and the interpreter (M3) follow (spec.md section 18).
 
 ## Packages
 
@@ -18,6 +18,7 @@ and so on (spec.md section 18).
 | `internal/format` | tree to canonical text (docs/format.md), plus the line range of every line-level node |
 | `internal/ids` | id-bearing nodes, the `.beak/ids/` sidecar, re-attaching ids (`sync`), the edit view (docs/ids.md) |
 | `internal/edit` | edit batches by id: replace, insert, delete (docs/edit-protocol.md) |
+| `internal/types` | name resolution, type inference, refinements, exhaustiveness, E2xx with fixes; the prelude table (docs/types.md) |
 
 ## Data flow
 
@@ -34,7 +35,24 @@ file bytes
   -> ids.Reconcile        ids from the old sidecar (or fresh), report     (beak sync, fmt)
   -> ids.Attach           ids from a sidecar whose sum matches            (beak show --ids, edit)
   -> ids.EditView         canonical text with " #id" on first lines
+
+[]*ast.File (parsed without errors; ids attached when the sidecar matches)
+  -> types.Check          per file: diagnostics (E2xx, W221, W222), the type of every
+                          expression, the runtime refinement checks          (beak check, edit)
+  -> types.Dump           definitions, bindings and checks as text           (--dump-types)
 ```
+
+**Type checker.** `types.Check` takes every module of a run at once: it declares all types,
+enums and functions, resolves `use` lines, then signatures, then bodies, so modules may refer to
+each other in any order. The prelude is a Beak-syntax table (`internal/types/prelude.txt`)
+parsed once with the ordinary parser. Inference is local and bidirectional with unification over
+type variables (docs/types.md section 3); refinements are checked apart from unification, and
+values the checker cannot prove get an entry in `Info.Checks` (a side table keyed by AST node, so
+the tree stays as parsed) for the interpreter and the emitters. Exhaustiveness uses the
+usefulness algorithm over pattern matrices. A diagnostic's `at` is the innermost line-level node
+with an id; fixes replace that node's source text (written at indentation 0, as `beak edit`
+wants) or insert or delete arms. An error type absorbs later mismatches, so one mistake gives one
+diagnostic. A panic in the checker becomes E901.
 
 **Formatter.** One pass over the tree into a list of lines. The writer adds the only spaces the
 tight format keeps (between word characters, `- -`, `> =`); keywords add their own. String
@@ -110,5 +128,9 @@ that every example parses with zero errors; note, span, dump-stability, CRLF and
 tests; CLI exit codes. M1b adds: formatter round-trip and idempotence over every example and
 valid test program, a golden file for the spacing rules (`testdata/format/`), sidecar and sync
 tests (add, remove, rename, move, insert plus edit, never reusing an id, determinism, corrupt
-files), edit tests and a CLI flow test in a temporary project. `-update` rewrites goldens.
-Fuzzing (`FuzzParse`, `FuzzFormat`, `FuzzSync`) and benchmarks: see CLAUDE.md.
+files), edit tests and a CLI flow test in a temporary project. M2a adds: golden diagnostics (JSON,
+with fixes) for invalid programs per rule (`testdata/types/invalid/`), type dumps of valid
+programs and of every example (`testdata/types/valid/`, `testdata/types/examples/`), a two-module
+test, a check that every example type-checks with no diagnostics, and a property test that types
+and diagnostics do not change under `beak fmt`. `-update` rewrites goldens.
+Fuzzing (`FuzzParse`, `FuzzFormat`, `FuzzSync`, `FuzzCheck`) and benchmarks: see CLAUDE.md.

@@ -1,0 +1,27 @@
+module try
+  intent "The ? operator"
+  needs none
+
+fn _parse(s:Str)->Result<Int,Str>
+  Ok(1)
+
+fn _opt(s:Str)->Opt<Int>
+  parse_int(s)
+
+fn _family(s:Str)->Result<Int,Str>
+  let n=_opt(s)?
+  Ok(n)
+
+fn _error_type(s:Str)->Result<Int,Int>
+  let n=_parse(s)?
+  Ok(n)
+
+fn _plain(n:Int)->Int
+  n?
+
+fn _lambda(xs:List<Str>)->Result<List<Int>,Str>
+  Ok(xs|>map(s=>_parse(s)?))
+
+example "no ? in examples"
+  given n=_parse("1")?
+  expect n==1

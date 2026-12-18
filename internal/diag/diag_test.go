@@ -41,8 +41,11 @@ func TestCodes(t *testing.T) {
 		if !code.MatchString(in.Code) || in.Title == "" || in.Checked == "" {
 			t.Errorf("bad entry %+v", in)
 		}
-		if (in.Checked == "M1a" || in.Checked == "M1b") && in.Explain == "" {
+		if (in.Checked == "M1a" || in.Checked == "M1b" || in.Checked == "M2a") && in.Explain == "" {
 			t.Errorf("%s is checked but has no explanation", in.Code)
+		}
+		if in.Checked == "M2a" && (in.Wrong == "" || in.Right == "") {
+			t.Errorf("%s is checked but has no wrong and right example", in.Code)
 		}
 	}
 }

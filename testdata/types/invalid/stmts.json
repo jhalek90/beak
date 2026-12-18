@@ -1,0 +1,11 @@
+{"code":"E210","file":"invalid/stmts.beak","at":"#7","msg":"unused value of type Int: use it, or discard it with let _=","expected":"Unit","got":"Int","fix":[{"op":"replace","id":"7","text":"let _=_log(n)"}],"sum":"bbfd4aab"}
+{"code":"E217","file":"invalid/stmts.beak","at":"#a","msg":"x is a let and cannot be assigned; declare it with var","expected":"a var","got":"let x","fix":[{"op":"replace","id":"9","text":"var x=n"}],"sum":"bbfd4aab"}
+{"code":"E217","file":"invalid/stmts.beak","at":"#b","msg":"n is a parameter and cannot be assigned; declare it with var","expected":"a var","got":"parameter n"}
+{"code":"E221","file":"invalid/stmts.beak","at":"#e","msg":"break outside a loop","got":"break"}
+{"code":"E202","file":"invalid/stmts.beak","at":"#g","msg":"_value must end with a value of type Int (or return one)","expected":"Int","got":"Unit"}
+{"code":"W221","file":"invalid/stmts.beak","at":"#g","msg":"let x is never used (name it _ to discard on purpose)","got":"x"}
+{"code":"E202","file":"invalid/stmts.beak","at":"#j","msg":"type mismatch: expected Str, got Int (no implicit conversions: write str(n))","expected":"Str","got":"Int","fix":[{"op":"replace","id":"j","text":"return str(n)"}],"sum":"bbfd4aab"}
+{"code":"E202","file":"invalid/stmts.beak","at":"#m","msg":"for needs a List, a Map or a Chan, got Int","expected":"List, Map or Chan","got":"Int"}
+{"code":"E209","file":"invalid/stmts.beak","at":"#p","msg":"a List takes 1 binder(s): for x in xs","expected":"for x in xs","got":"k,v"}
+{"code":"E202","file":"invalid/stmts.beak","at":"#s","msg":"type mismatch: expected Bool, got Int","expected":"Bool","got":"Int"}
+{"code":"E202","file":"invalid/stmts.beak","at":"#v","msg":"type mismatch: expected Int, got Str","expected":"Int","got":"Str"}

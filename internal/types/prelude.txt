@@ -1,0 +1,142 @@
+-- The Beak v1 prelude: every name a program may use without `use` (spec.md section 11).
+-- Written in Beak declaration syntax. A `fn` line is a signature only; `fn json.decode` is the
+-- function `decode` of the prelude module `json`. Several lines with one name are overloads,
+-- chosen by the argument count and then by the type of the first argument.
+-- Type parameter N stands for a number type (Int Big Float Dec); O for an ordered type (a number,
+-- Str, Bool or a payload-free enum). Other type parameters stand for any type.
+-- Higher-order functions have the effects of their function argument (spec.md section 8, M2b).
+
+enum Opt<T>
+  |Some(value:T)
+  |None
+
+enum Result<T,E>
+  |Ok(value:T)
+  |Err(error:E)
+
+type Entry<K,V>
+  key:K
+  value:V
+
+type Request
+  method:Str
+  body:Str
+
+type Response
+  status:Int
+  body:Str
+
+-- the value of a fake for an effect, installed by `given db=memdb(...)` (spec.md 10.4)
+type Fake
+  effect:Str
+
+-- lists
+fn len<T>(xs:List<T>)->Int{>=0}
+fn len(s:Str)->Int{>=0}
+fn len<K,V>(m:Map<K,V>)->Int{>=0}
+fn count<T>(xs:List<T>,x:T)->Int{>=0}
+fn filter<T>(xs:List<T>,keep:Fn(T)->Bool)->List<T>
+fn filter<K,V>(m:Map<K,V>,keep:Fn(K,V)->Bool)->Map<K,V>
+fn map<T,U>(xs:List<T>,f:Fn(T)->U)->List<U>
+fn map<K,V,U>(m:Map<K,V>,f:Fn(K,V)->U)->Map<K,U>
+fn fold<T,A>(xs:List<T>,init:A,f:Fn(A,T)->A)->A
+fn sum<N>(xs:List<N>)->N
+fn min<O>(xs:List<O>)->Opt<O>
+fn min<O>(a:O,b:O)->O
+fn max<O>(xs:List<O>)->Opt<O>
+fn max<O>(a:O,b:O)->O
+fn sort<O>(xs:List<O>)->List<O>
+fn sort_by<T,O>(xs:List<T>,key:Fn(T)->O)->List<T>
+fn group_by<T,O>(xs:List<T>,key:Fn(T)->O)->Map<O,List<T>>
+fn distinct<T>(xs:List<T>)->List<T>
+fn first<T>(xs:List<T>)->Opt<T>
+fn last<T>(xs:List<T>)->Opt<T>
+fn at<T>(xs:List<T>,i:Int)->Opt<T>
+fn at(s:Str,i:Int)->Opt<Str>
+fn slice<T>(xs:List<T>,from:Int,to:Int)->List<T>
+fn slice(s:Str,from:Int,to:Int)->Str
+fn range(from:Int,to:Int)->List<Int>
+fn reverse<T>(xs:List<T>)->List<T>
+fn any<T>(xs:List<T>,f:Fn(T)->Bool)->Bool
+fn all<T>(xs:List<T>,f:Fn(T)->Bool)->Bool
+fn find<T>(xs:List<T>,f:Fn(T)->Bool)->Opt<T>
+fn find(s:Str,part:Str)->Opt<Int>
+fn flat_map<T,U>(xs:List<T>,f:Fn(T)->List<U>)->List<U>
+fn join(xs:List<Str>,sep:Str)->Str
+
+-- maps
+fn get<K,V>(m:Map<K,V>,key:K)->Opt<V>
+fn put<K,V>(m:Map<K,V>,key:K,value:V)->Map<K,V>
+fn remove<K,V>(m:Map<K,V>,key:K)->Map<K,V>
+fn keys<K,V>(m:Map<K,V>)->List<K>
+fn values<K,V>(m:Map<K,V>)->List<V>
+fn entries<K,V>(m:Map<K,V>)->List<Entry<K,V>>
+
+-- Opt and Result
+fn unwrap_or<T>(o:Opt<T>,default:T)->T
+fn unwrap_or<T,E>(r:Result<T,E>,default:T)->T
+fn ok_or<T,E>(o:Opt<T>,error:E)->Result<T,E>
+
+-- strings
+fn split(s:Str,sep:Str)->List<Str>
+fn trim(s:Str)->Str
+fn lower(s:Str)->Str
+fn upper(s:Str)->Str
+fn starts_with(s:Str,prefix:Str)->Bool
+fn ends_with(s:Str,suffix:Str)->Bool
+fn replace(s:Str,old:Str,new:Str)->Str
+fn matches(s:Str,pattern:Str)->Bool
+fn str<T>(x:T)->Str
+
+-- numbers and conversions (no implicit conversions, spec.md 7.1)
+fn abs<N>(x:N)->N
+fn pow<N>(x:N,n:Int{>=0})->N
+fn div(a:Dec,b:Dec,places:Int{>=0})->Dec
+fn int(x:Float)->Int
+fn int(x:Dec)->Int
+fn int(x:Big)->Int
+fn int(x:Int)->Int
+fn float(x:Int)->Float
+fn float(x:Dec)->Float
+fn float(x:Big)->Float
+fn float(x:Float)->Float
+fn dec(x:Int)->Dec
+fn dec(x:Float)->Dec
+fn dec(x:Big)->Dec
+fn dec(x:Dec)->Dec
+fn big(x:Int)->Big
+fn big(x:Dec)->Big
+fn big(x:Float)->Big
+fn big(x:Big)->Big
+fn parse_int(s:Str)->Opt<Int>
+fn parse_float(s:Str)->Opt<Float>
+fn parse_dec(s:Str)->Opt<Dec>
+
+-- modules
+fn json.decode<T>(text:Str)->Result<T,Str>
+fn json.encode<T>(value:T)->Str
+fn http.reply<T>(status:Int,value:T)->Response
+fn http.get(url:Str)->Result<Str,Str>!{http}
+fn db.has(table:Str,key:Str)->Result<Bool,Str>!{db.read}
+fn db.get<T>(table:Str,key:Str)->Result<Opt<T>,Str>!{db.read}
+fn db.insert<T>(table:Str,key:Str,value:T)->Result<Unit,Str>!{db.write}
+fn db.delete(table:Str,key:Str)->Result<Unit,Str>!{db.write}
+fn clock.now()->Int!{clock}
+fn random.int(from:Int,to:Int)->Int!{random}
+fn env.get(name:Str)->Opt<Str>!{env}
+fn fs.read(path:Str)->Result<Str,Str>!{fs.read}
+fn fs.write(path:Str,text:Str)->Result<Unit,Str>!{fs.write}
+fn log.info(msg:Str)!{log}
+
+-- tasks and channels (spec.md section 9)
+fn chan<T>(cap:Int{>=0})->Chan<T>!{task}
+fn send<T>(ch:Chan<T>,value:T)!{task}
+fn recv<T>(ch:Chan<T>)->Opt<T>!{task}
+fn close<T>(ch:Chan<T>)!{task}
+fn wait<T>(t:Task<T>)->T!{task}
+
+-- fakes for examples and specs (spec.md 10.4)
+fn memdb(tables:Map<Str,List<Str>>)->Fake
+fn fixed_clock(now:Int)->Fake
+fn seeded(seed:Int)->Fake
+fn mem_fs(files:Map<Str,Str>)->Fake

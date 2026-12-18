@@ -1,0 +1,35 @@
+module enums
+  intent "Case names: ambiguity, payload counts, .all and is"
+  needs none
+
+enum Signal=Ok|Fail
+
+enum Light=Red|Amber|Green
+
+enum Mark
+  |Pin(x:Int,y:Int)
+  |Blank
+
+fn _ambiguous()->Signal
+  Ok
+
+fn _qualified()->Signal
+  Signal.Ok
+
+fn _payload()->Mark
+  Pin(1)
+
+fn _all()->List<Mark>
+  Mark.all
+
+fn _lights()->List<Light>
+  Light.all
+
+fn _is(n:Int)->Bool
+  n is Red
+
+fn _wrong_case(l:Light)->Bool
+  l is Blank
+
+fn _unknown()->Light
+  Light.Blu

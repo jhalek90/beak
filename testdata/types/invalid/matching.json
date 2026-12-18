@@ -1,0 +1,9 @@
+{"code":"E211","file":"invalid/matching.beak","at":"#e","msg":"match is not exhaustive: no arm for Shipped, Delivered","expected":"Shipped | Delivered"}
+{"code":"E211","file":"invalid/matching.beak","at":"#i","msg":"match is not exhaustive: no arm for Packed, Shipped, Delivered","expected":"Packed | Shipped | Delivered","fix":[{"op":"insert_after","id":"j","text":"Packed->()\nShipped->()\nDelivered->()"}],"sum":"316020dd"}
+{"code":"E211","file":"invalid/matching.beak","at":"#l","msg":"match is not exhaustive: no arm for Start(_) (arms with a guard do not count)","expected":"Start(_)","fix":[{"op":"insert_after","id":"o","text":"Start(_)->None"}],"sum":"316020dd"}
+{"code":"E211","file":"invalid/matching.beak","at":"#q","msg":"match is not exhaustive: no arm for Pause(None)","expected":"Pause(None)"}
+{"code":"E211","file":"invalid/matching.beak","at":"#v","msg":"match is not exhaustive: no arm for true,false","expected":"true,false"}
+{"code":"W222","file":"invalid/matching.beak","at":"#11","msg":"unreachable arm: the arms above already match Placed","got":"Placed","fix":[{"op":"delete","id":"11"}],"sum":"316020dd"}
+{"code":"E211","file":"invalid/matching.beak","at":"#13","msg":"match is not exhaustive: no arm for _","expected":"_"}
+{"code":"E202","file":"invalid/matching.beak","at":"#18","msg":"Start is a case of Msg, but the subject is Step","expected":"Step","got":"Msg"}
+{"code":"E211","file":"invalid/matching.beak","at":"#1b","msg":"match is not exhaustive: no arm for None","expected":"None"}

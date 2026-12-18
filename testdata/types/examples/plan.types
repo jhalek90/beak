@@ -1,0 +1,34 @@
+module plan
+type Qty = Int{>=0}
+enum Action Create(key:Str,qty:Int{>=0})|Update(key:Str,from:Int{>=0},to:Int{>=0})|Delete(key:Str)
+fn plan(desired:Map<Str,Int{>=0}>,current:Map<Str,Int{>=0}>)->List<Action>
+  let changes:List<Action>
+  let removals:List<Action>
+fn apply(current:Map<Str,Int{>=0}>,actions:List<Action>)->Map<Str,Int{>=0}>
+fn counts(actions:List<Action>)->Str
+  let c:Int{>=0}
+  let u:Int{>=0}
+  let d:Int{>=0}
+example "create, update and delete"
+  given desired:Map<Str,Int>
+  given current:Map<Str,Int>
+example "nothing to do"
+  given same:Map<Str,Int>
+spec "applying the plan reaches the desired state"
+  param desired:Map<Str,Int{>=0}>
+  param current:Map<Str,Int{>=0}>
+spec "a plan never repeats a key"
+  param desired:Map<Str,Int{>=0}>
+  param current:Map<Str,Int{>=0}>
+check 18:59 Int{>=0}
+check 18:63 Int{>=0}
+check 18:81 Int{>=0}
+check 28:53 Map<Str,Int{>=0}>
+check 28:79 Map<Str,Int{>=0}>
+check 28:101 Map<Str,Int{>=0}>
+check 40:15 Map<Str,Int{>=0}>
+check 40:23 Map<Str,Int{>=0}>
+check 41:22 Map<Str,Int{>=0}>
+check 41:30 Map<Str,Int{>=0}>
+check 45:15 Map<Str,Int{>=0}>
+check 45:20 Map<Str,Int{>=0}>

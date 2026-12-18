@@ -1,0 +1,2 @@
+{"code":"E402","file":"invalid/contracts.beak","at":"#5","msg":"a contract must be a Bool expression, got Int","expected":"Bool","got":"Int"}
+{"code":"E403","file":"invalid/contracts.beak","at":"#9","msg":"result is only defined inside an ens line","got":"result"}

@@ -5,4 +5,8 @@ Task<T> Fn(A)->B!{effects}. Records: `type Name` with indented `field:Type` line
 refinement types: `type Qty=Int{>=0}`. Enums: `enum Step=A|B|C`, or one `|Case(field:T)` per line.
 
 Refinements: Int{>=0} Int{1..30} Str{len>=1} Str{len 1..64} Str{re r"[A-Z]+"}.
-`beak check` in M1a checks syntax only; type checking arrives in M2. See spec.md section 7.
+No implicit conversions: float(i) int(x) dec(x) big(x) str(x). Generic calls take their types
+from the arguments or from a typed let: let r:Result<Event,Str> =json.decode(s).
+A refined value flows into its base type freely; a constant that breaks a refinement is E204,
+any other unproven value gets a runtime check (trap E615). Matches must be exhaustive (E211).
+`beak check --dump-types FILE` shows what was inferred. Rules: docs/types.md, spec.md section 7.

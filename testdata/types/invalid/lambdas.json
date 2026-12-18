@@ -1,0 +1,5 @@
+{"code":"E214","file":"invalid/lambdas.beak","at":"#9","msg":"a lambda refers to var k; read it into a let first","got":"k"}
+{"code":"E214","file":"invalid/lambdas.beak","at":"#d","msg":"a spawn argument refers to var n; read it into a let first","got":"n"}
+{"code":"E209","file":"invalid/lambdas.beak","at":"#f","msg":"this lambda takes 1 parameter(s), but 2 are expected here","expected":"2 parameter(s)","got":"1"}
+{"code":"E209","file":"invalid/lambdas.beak","at":"#h","msg":"_work takes 1 argument(s), got 2","expected":"1","got":"2"}
+{"code":"E209","file":"invalid/lambdas.beak","at":"#j","msg":"len takes 1 argument(s), got 2","expected":"1","got":"2"}

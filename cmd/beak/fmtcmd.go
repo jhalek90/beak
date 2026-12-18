@@ -13,6 +13,7 @@ import (
 	"github.com/jhalek90/beak/internal/diag"
 	"github.com/jhalek90/beak/internal/format"
 	"github.com/jhalek90/beak/internal/ids"
+	"github.com/jhalek90/beak/internal/types"
 )
 
 // exitRejected is exit code 3 (an edit or merge was rejected); show uses 2 for an unknown id.
@@ -440,16 +441,22 @@ func attachIDs(f *loaded, proj *ids.Project) ([]*ids.Node, *diag.Diagnostic) {
 // sidecarCheck is beak check's sidecar test for a file inside a project: nil when there is no
 // project or the sidecar matches. A missing sidecar is only a warning (W509), so a new file
 // passes beak check before its first sync; a corrupt (E505) or stale (E501) one is an error.
-func sidecarCheck(name string, tree *ast.File, src string) *diag.Diagnostic {
+// When the sidecar matches, the tree's nodes get their ids (for diagnostics and fixes) and the
+// file's checksum is returned.
+func sidecarCheck(name string, tree *ast.File, src string) (*diag.Diagnostic, string) {
 	proj, err := ids.Locate(name)
 	if err != nil {
-		return nil
+		return nil, ""
 	}
 	if sc, err := proj.Load(); err == nil && sc == nil {
 		d := fileDiag("W509", proj.Rel, "no id sidecar "+sidecarName(proj)+" yet: run beak sync")
-		return &d
+		return &d, ""
 	}
 	f := &loaded{name: name, src: src, tree: tree, res: format.File(tree)}
-	_, d := attachIDs(f, proj)
-	return d
+	nodes, d := attachIDs(f, proj)
+	if d != nil {
+		return d, ""
+	}
+	types.SetIDs(nodes)
+	return nil, ids.Sum(f.res.Text)
 }

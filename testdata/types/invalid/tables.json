@@ -1,0 +1,7 @@
+{"code":"E216","file":"invalid/tables.beak","at":"#8","msg":"a table is allowed only in given and expect lines","expected":"a given or expect line"}
+{"code":"E215","file":"invalid/tables.beak","at":"#b","msg":"table header must name every field of Row; missing n","expected":"Row[key,n]","got":"key"}
+{"code":"E215","file":"invalid/tables.beak","at":"#g","msg":"this row has 3 value(s), the header names 2","expected":"2 values","got":"3"}
+{"code":"E215","file":"invalid/tables.beak","at":"#h","msg":"this row has 1 value(s), the header names 2","expected":"2 values","got":"1"}
+{"code":"E215","file":"invalid/tables.beak","at":"#k","msg":"table header: m is not a field of Row, or it is named twice","expected":"Row[key,n]","got":"m"}
+{"code":"E202","file":"invalid/tables.beak","at":"#p","msg":"type mismatch: expected Str, got Int (no implicit conversions: write \"1\")","expected":"Str","got":"Int","fix":[{"op":"replace","id":"p","text":"\"1\",\"a\""}],"sum":"16ff6511"}
+{"code":"E202","file":"invalid/tables.beak","at":"#p","msg":"type mismatch: expected Int, got Str","expected":"Int","got":"Str"}

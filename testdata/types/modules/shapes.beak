@@ -1,0 +1,16 @@
+module shapes
+  intent "Shapes used from another module"
+  needs none
+
+enum Kind=Round|Square
+
+type Shape
+  kind:Kind
+  size:Int
+
+fn area(s:Shape)->Int
+  intent "Rough area"
+  s.size*s.size
+
+fn _secret()->Int
+  1

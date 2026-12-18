@@ -1,0 +1,5 @@
+{"code":"E207","file":"invalid/decls.beak","at":"#4","msg":"Int is a built-in type and cannot be redefined","got":"Int"}
+{"code":"E207","file":"invalid/decls.beak","at":"#8","msg":"duplicate type Box","got":"Box"}
+{"code":"E220","file":"invalid/decls.beak","at":"#b","msg":"function untold has no intent line (required unless the name starts with _)","expected":"intent \"...\""}
+{"code":"E207","file":"invalid/decls.beak","at":"#f","msg":"duplicate example name \"same name\""}
+{"code":"E219","file":"invalid/decls.beak","at":"#h","msg":"no generator for Fn(Int)->Int: a spec cannot draw Fn, Chan or Task values","got":"Fn(Int)->Int"}

@@ -1,0 +1,27 @@
+module numbers
+  intent "No implicit conversions between number types"
+  needs none
+
+fn _half(x:Float)->Float
+  x/2.0
+
+fn _mix(a:Int,b:Float)->Float
+  a+b
+
+fn _arg(n:Int)->Float
+  _half(n)
+
+fn _lit()->Float
+  _half(3)
+
+fn _dec(a:Dec,b:Dec)->Dec
+  a/b
+
+fn _join(a:Str,b:Str)->Str
+  a+b
+
+fn _neg(s:Str)->Str
+  -s
+
+fn _text(n:Int)->Str
+  n

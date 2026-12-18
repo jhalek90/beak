@@ -1,0 +1,24 @@
+module fanout
+type Batch {sensor:Str{len>=1},values:List<Int>}
+type Score {sensor:Str,total:Int,peak:Int}
+fn score(b:Batch)->Score
+fn worker(jobs:Chan<Batch>,out:Chan<Score>)->Unit!{task}
+  for b:Batch
+fn score_all(batches:List<Batch>,workers:Int{1..64})->List<Score>!{task}
+  let jobs:Chan<Batch>
+  let out:Chan<Score>
+  for b:Batch
+  let pool:List<Task<Unit>>
+  for t:Task<Unit>
+  var scores:List<Score>
+  for s:Score
+fn first_or_stop(data:Chan<Score>,stop:Chan<Unit>)->Opt<Score>!{task}
+fn stop_with_data_waiting()->Opt<Score>!{task}
+  let data:Chan<Score>
+  let stop:Chan<Unit>
+example "three batches on two workers"
+  given batches:List<Batch>
+example "stop wins over data"
+spec "one score per batch whatever the pool size"
+  param batches:List<Batch>
+  param workers:Int{1..8}

@@ -1,0 +1,10 @@
+module app
+fn big(s:shapes.Shape)->Bool
+fn make()->shapes.Shape
+fn hidden()->Int
+{"code":"E201","file":"modules/app.beak","at":"#d","msg":"shapes._secret is private to module shapes","got":"shapes._secret"}
+module shapes
+enum Kind Round|Square
+type Shape {kind:Kind,size:Int}
+fn area(s:Shape)->Int
+fn _secret()->Int

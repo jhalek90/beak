@@ -15,10 +15,11 @@ import (
 	"github.com/jhalek90/beak/internal/diag"
 	"github.com/jhalek90/beak/internal/help"
 	"github.com/jhalek90/beak/internal/parser"
+	"github.com/jhalek90/beak/internal/types"
 )
 
 // Version is the toolchain version.
-const Version = "0.0.0-m1b"
+const Version = "0.0.0-m2a"
 
 // Exit codes (spec.md section 12).
 const (
@@ -66,7 +67,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 const usage = `Usage: beak COMMAND [ARGS]
 
-  check [PATH...] [--json] [--dump-ast]   report syntax errors and stale id sidecars
+  check [PATH...] [--json]                report syntax, name and type errors
   fmt [PATH...] [--check] [--stdout]      rewrite files in canonical form and sync their ids
   show PATH [--ids] [--node ID]           print the canonical text, or the edit view with ids
   sync [PATH...] [--json]                 re-attach ids after text edits; update .beak/ids
@@ -76,15 +77,19 @@ const usage = `Usage: beak COMMAND [ARGS]
   --version                               print the version
 `
 
-const checkUsage = `Usage: beak check [PATH...] [--json] [--dump-ast]
+const checkUsage = `Usage: beak check [PATH...] [--json] [--dump-ast] [--dump-types]
 
-Parse every .beak file in the given files and directories (default: src/) and print diagnostics,
-one per line. In this version only syntax is checked (no names, types, effects or contracts
-yet), plus, for a file inside a project (a beak.toml above it), that its id sidecar in .beak/ids/
-matches the file (E505 corrupt, E501 stale; a missing sidecar is only warning W509: run beak sync).
+Check every .beak file in the given files and directories (default: src/) and print diagnostics,
+one per line: syntax (E1xx), then, for a file that parses, names and types (E2xx: refinements,
+match exhaustiveness; docs/types.md). Effects and contracts follow in M2b. For a file inside a
+project (a beak.toml above it), the id sidecar in .beak/ids/ must match the file (E505 corrupt,
+E501 stale; a missing sidecar is only warning W509: run beak sync); when it matches, diagnostics
+point at node ids and carry fixes for beak edit. A module named in a use line is read from the
+same directory when it is not among the files given.
 
-  --json       print each diagnostic as one JSON object per line
-  --dump-ast   print each file's syntax tree (an S-expression) before its diagnostics
+  --json         print each diagnostic as one JSON object per line
+  --dump-ast     print each file's syntax tree (an S-expression) before its diagnostics
+  --dump-types   print each file's checked types: definitions, bindings and runtime checks
 
 Exit codes: 0 no errors, 1 errors found, 2 usage error, 4 a file or directory cannot be read,
 5 internal error.
@@ -92,13 +97,15 @@ Exit codes: 0 no errors, 1 errors found, 2 usage error, 4 a file or directory ca
 
 func check(args []string, stdout, stderr io.Writer) int {
 	var paths []string
-	jsonOut, dump := false, false
+	jsonOut, dump, dumpTypes := false, false, false
 	for _, a := range args {
 		switch a {
 		case "--json", "-json":
 			jsonOut = true
 		case "--dump-ast", "-dump-ast":
 			dump = true
+		case "--dump-types", "-dump-types":
+			dumpTypes = true
 		case "-h", "--help", "-help":
 			fmt.Fprint(stdout, checkUsage)
 			return exitOK
@@ -122,7 +129,15 @@ func check(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "beak check: no .beak files in %s\n", strings.Join(paths, " "))
 		return exitEnv
 	}
-	errors, warnings, internal, truncated := 0, 0, false, 0
+	type result struct {
+		name   string
+		syntax []diag.Diagnostic
+		side   *diag.Diagnostic
+		tf     *types.File
+		trunc  bool
+	}
+	var results []*result
+	var tfiles []*types.File
 	for _, f := range files {
 		src, err := os.ReadFile(f)
 		if err != nil {
@@ -134,34 +149,59 @@ func check(args []string, stdout, stderr io.Writer) int {
 		if dump {
 			fmt.Fprint(stdout, ast.Dump(tree, false))
 		}
-		for _, d := range dl.Items {
-			if jsonOut {
-				fmt.Fprintln(stdout, d.JSON())
-			} else {
-				fmt.Fprintln(stdout, d.Text())
-			}
-			if d.Code == "E901" {
-				internal = true
-			}
-		}
-		errors += dl.Errors()
+		res := &result{name: name, syntax: dl.Items, trunc: dl.Truncated}
 		if dl.Errors() == 0 {
-			if d := sidecarCheck(name, tree, string(src)); d != nil {
-				if jsonOut {
-					fmt.Fprintln(stdout, d.JSON())
-				} else {
-					fmt.Fprintln(stdout, d.Text())
-				}
-				if d.IsWarning() {
-					warnings++
-				} else {
-					errors++
-				}
+			d, sum := sidecarCheck(name, tree, string(src))
+			res.side = d
+			res.tf = &types.File{Name: name, Src: string(src), AST: tree, Sum: sum}
+			tfiles = append(tfiles, res.tf)
+		}
+		results = append(results, res)
+	}
+	tfiles = addUsed(tfiles)
+	infos := map[*types.File]*types.Info{}
+	if len(tfiles) > 0 {
+		if e := types.PreludeProblem(); e != "" {
+			fmt.Fprintf(stderr, "beak check: internal error in the prelude: %s\n", e)
+			return exitInternal
+		}
+		for _, info := range types.Check(tfiles) {
+			infos[info.File] = info
+		}
+	}
+	errors, warnings, internal, truncated := 0, 0, false, 0
+	emit := func(d diag.Diagnostic) {
+		printDiag(stdout, d, jsonOut)
+		if d.Code == "E901" {
+			internal = true
+		}
+		if d.IsWarning() {
+			warnings++
+		} else {
+			errors++
+		}
+	}
+	for _, res := range results {
+		for _, d := range res.syntax {
+			emit(d)
+		}
+		if res.side != nil {
+			emit(*res.side)
+		}
+		if info := infos[res.tf]; info != nil {
+			if dumpTypes {
+				fmt.Fprint(stdout, types.Dump(info, true))
+			}
+			for _, d := range info.Diags.Items {
+				emit(d)
+			}
+			if info.Diags.Truncated {
+				res.trunc = true
 			}
 		}
-		if dl.Truncated {
+		if res.trunc {
 			truncated++
-			fmt.Fprintf(stderr, "beak check: %s: stopped after %d errors\n", name, diag.MaxErrors)
+			fmt.Fprintf(stderr, "beak check: %s: stopped after %d errors\n", res.name, diag.MaxErrors)
 		}
 	}
 	if !jsonOut {
@@ -169,7 +209,7 @@ func check(args []string, stdout, stderr io.Writer) int {
 		if warnings > 0 {
 			w = fmt.Sprintf(", %d warning(s)", warnings)
 		}
-		fmt.Fprintf(stderr, "beak check: %d file(s), %d error(s)%s (syntax only)\n", len(files), errors, w)
+		fmt.Fprintf(stderr, "beak check: %d file(s), %d error(s)%s\n", len(files), errors, w)
 	}
 	switch {
 	case internal:
@@ -178,6 +218,36 @@ func check(args []string, stdout, stderr io.Writer) int {
 		return exitProblems
 	}
 	return exitOK
+}
+
+// addUsed adds the modules named in use lines that are not among the files: each is read from
+// the directory of the file that uses it. Their own diagnostics are not reported.
+func addUsed(tfiles []*types.File) []*types.File {
+	have := map[string]bool{}
+	for _, f := range tfiles {
+		if f.AST.Module != nil {
+			have[filepath.Dir(f.Name)+"/"+f.AST.Module.Name] = true
+		}
+	}
+	for i := 0; i < len(tfiles); i++ {
+		dir := filepath.Dir(tfiles[i].Name)
+		for _, u := range tfiles[i].AST.Uses {
+			key := dir + "/" + u.Name
+			if have[key] {
+				continue
+			}
+			have[key] = true
+			path := filepath.ToSlash(filepath.Join(dir, u.Name+".beak"))
+			src, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+			if tree, dl := parser.ParseFile(path, string(src)); dl.Errors() == 0 {
+				tfiles = append(tfiles, &types.File{Name: path, Src: string(src), AST: tree})
+			}
+		}
+	}
+	return tfiles
 }
 
 // collect expands directories to the .beak files under them, sorted.
@@ -242,7 +312,7 @@ func explain(args []string, stdout, stderr io.Writer) int {
 }
 
 // implemented lists the milestones whose checks the toolchain runs.
-var implemented = map[string]bool{"M1a": true, "M1b": true}
+var implemented = map[string]bool{"M1a": true, "M1b": true, "M2a": true}
 
 func indent(s string) string {
 	return "  " + strings.ReplaceAll(s, "\n", "\n  ")

@@ -1,0 +1,10 @@
+{"code":"E203","file":"invalid/refine.beak","at":"#4","msg":"a len refinement needs Str, List or Map, not Int","expected":"Str, List or Map","got":"Int"}
+{"code":"E203","file":"invalid/refine.beak","at":"#5","msg":"a comparison or range refinement needs a number type, not Str","expected":"a number type (Int Big Float Dec)","got":"Str"}
+{"code":"E203","file":"invalid/refine.beak","at":"#6","msg":"refinement literal 0.5 does not fit Int","expected":"Int literal","got":"0.5"}
+{"code":"E204","file":"invalid/refine.beak","at":"#f","msg":"value -1 violates the refinement {>=0}","expected":"Int{>=0}","got":"-1"}
+{"code":"E204","file":"invalid/refine.beak","at":"#h","msg":"value -1 violates the refinement {>=0}","expected":"Int{>=0}","got":"-1"}
+{"code":"E204","file":"invalid/refine.beak","at":"#j","msg":"value \"ab\" violates the refinement {len 3..3}","expected":"Str{len 3..3,re r\"[A-Z]+\"}","got":"\"ab\""}
+{"code":"E204","file":"invalid/refine.beak","at":"#l","msg":"value \"abc\" violates the refinement {re r\"[A-Z]+\"}","expected":"Str{len 3..3,re r\"[A-Z]+\"}","got":"\"abc\""}
+{"code":"E204","file":"invalid/refine.beak","at":"#n","msg":"value 10 violates the refinement {1..9}","expected":"Int{1..9}","got":"10"}
+{"code":"E204","file":"invalid/refine.beak","at":"#p","msg":"value -2 violates the refinement {>=0}","expected":"Int{>=0}","got":"-2"}
+{"code":"E204","file":"invalid/refine.beak","at":"#r","msg":"value [] violates the refinement {len>=1}","expected":"List<Int>{len>=1}","got":"[]"}

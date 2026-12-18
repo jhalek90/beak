@@ -1,0 +1,22 @@
+module equality
+  intent "Equality and order rules"
+  needs none
+
+type Box
+  w:Int
+
+fn _fns(f:Fn(Int)->Int,g:Fn(Int)->Int)->Bool
+  f==g
+
+fn _order(a:Box,b:Box)->Bool
+  a<b
+
+fn _keys(m:Map<Box,Int>)->Int
+  0
+
+fn _lit()->Int
+  let m={[1]:2}
+  len(m)
+
+fn _same(a:Int,b:Str)->Bool
+  a==b

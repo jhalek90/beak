@@ -1,0 +1,24 @@
+module decls
+  intent "Definitions: intent, built-in names, duplicates, spec parameters"
+  needs none
+
+type Int
+  n:Int
+
+type Box
+  w:Int
+
+enum Box=A|B
+
+fn untold(n:Int)->Int
+  n
+
+example "same name"
+  expect 1==1
+
+example "same name"
+  expect 2==2
+
+spec "functions cannot be generated"
+  forall f:Fn(Int)->Int
+  expect f(1)==f(1)

@@ -1,0 +1,31 @@
+module names
+  intent "Unknown names, typos and duplicates"
+  needs none
+
+type Order
+  key:Str
+  qty:Int
+
+fn _total(orders:List<Order>)->Int
+  let count=len(order)
+  count+missing
+
+fn _kind(o:Ordr)->Str
+  o.key
+
+fn _again(x:Int)->Int
+  let y=x
+  let y=x+1
+  y
+
+fn _again(x:Int)->Int
+  x
+
+fn _call(xs:List<Int>)->Int
+  sume(xs)
+
+fn _field(o:Order)->Int
+  o.qtty
+
+fn _module()->Str
+  json.decod("x")

@@ -1,8 +1,9 @@
 # Beak specification (v0.2)
 
-Beak is a design-stage project. The toolchain so far reads and writes Beak text (milestones M1a and
-M1b: lexer, parser, `beak check` for syntax only, the canonical formatter `beak fmt`, the id sidecar
-with `beak show --ids` and `beak sync`, a first `beak edit`, `beak explain`, `beak help`). This document is the source of truth for
+Beak is a design-stage project. The toolchain so far reads, writes and type-checks Beak text
+(milestones M1a, M1b and M2a: lexer, parser, the canonical formatter `beak fmt`, the id sidecar
+with `beak show --ids` and `beak sync`, a first `beak edit`, and `beak check` with name resolution
+and type checking, `beak explain`, `beak help`). This document is the source of truth for
 the language and the toolchain. The repo is public: the spec, examples and benchmarks use synthetic
 data and invented names only.
 
@@ -214,7 +215,8 @@ Status: decided (D4, D6, D7, D9, D10); a few grammar details are marked proposed
 
 ## 7. Types and values
 
-Status: decided (D3, D10).
+Status: decided (D3, D10). Checked by the M2a type checker; the typing rules, the inference
+algorithm and the prelude signatures are written out in [docs/types.md](docs/types.md).
 
 ### 7.1 Numbers
 
@@ -380,6 +382,11 @@ Status: decided (D8, D10).
   runtime check that traps (`E615`) (D10). `json.decode` and the other prelude
   parsers check refinements and return `Err` instead of trapping, so untrusted input never traps.
 - Spec generators produce only values that satisfy the refinements.
+- What the checker decides statically (M2a, [docs/types.md](docs/types.md) section 4): constants
+  (literals, folded `+ - *`, plain strings, list and map literal lengths) are checked at compile
+  time; a refined value flows into another refinement without a check when its comparisons,
+  ranges and lengths imply the target's (interval reasoning; `re` only by identical pattern);
+  everything else gets a runtime check. There is no theorem prover.
 
 ### 10.3 Examples
 
@@ -410,7 +417,9 @@ fake: a `given` whose name is an effect module installs that fake.
 
 ## 11. Prelude
 
-Status: proposed (the catalog is open). Small on purpose; no `use` needed.
+Status: proposed (the catalog is open). Small on purpose; no `use` needed. The checked signatures
+are one embedded table, `internal/types/prelude.txt`, summarized in [docs/types.md](docs/types.md)
+section 7.
 
 - **Lists**: `len count filter map fold sum min max sort sort_by group_by distinct first last at
   slice range reverse any all find flat_map join`. `min`, `max`, `first`, `last`, `at`, `find` give
@@ -428,9 +437,11 @@ Status: proposed (the catalog is open). Small on purpose; no `use` needed.
 ## 12. Toolchain commands
 
 Status: decided (the command list, plus `beak merge` by D10); flags proposed. Implemented so far
-(M1a, M1b): `beak check` (syntax only, plus the sidecar check; `--json`, `--dump-ast`), `beak fmt`
+(M1a, M1b, M2a): `beak check` (syntax, the sidecar check, names and types; not yet effects and
+contracts; `--json`, `--dump-ast`, `--dump-types`), `beak fmt`
 (`--check`, `--stdout`), `beak show` (`--ids`, `--node`; not `--effects`), `beak sync` (`--json`),
-`beak edit` (`replace`, `insert_before`, `insert_after`, `delete`), `beak explain`, `beak help` and
+`beak edit` (`replace`, `insert_before`, `insert_after`, `delete`; it prints the edited file's
+type diagnostics after its reply), `beak explain`, `beak help` and
 `beak --version`; the other commands exit with code 2 and say they are not implemented yet.
 
 One binary, `beak`. Diagnostics go to standard output, one per line: compact text by default
@@ -465,9 +476,12 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 
 ## 13. Errors as data
 
-Status: proposed (P4 is decided). Implemented (M1a, M1b): the diagnostic format, the text and
-`--json` forms, all E1xx codes, and E501, E502, E504, E505, E506, W508 and W509; `beak explain` knows
-every code below and says which milestone will check it.
+Status: proposed (P4 is decided). Implemented (M1a, M1b, M2a): the diagnostic format, the text and
+`--json` forms, all E1xx and E2xx codes with W221 and W222, E402, E403, E501, E502, E504, E505,
+E506, W508, W509, E801, E803 and E804; `beak explain` knows every code below, with a wrong and a
+right example for each checked one, and says which milestone will check the others. Type errors
+carry fixes where they are mechanical: a conversion, a missing match arm with an obvious body, a
+qualified case name, a field or name typo, `let _=`, `let` to `var`, deleting an unreachable arm.
 
 Each diagnostic is one JSON object (with `--json`, one per line):
 
@@ -523,7 +537,7 @@ are. Codes starting with `W` are warnings and never change the exit code.
 | range | area | first codes (proposed) |
 |---|---|---|
 | E1xx | syntax and lexing | E101 tab, E102 `#` in text, E103 indentation, E104 Int literal too large, E105 bad string or interpolation, E106 chained comparison, E107 unexpected token, E108 unclosed bracket, E109 line-ending expression not at end of line |
-| E2xx | names and types | E201 unknown name, E202 type mismatch, E203 refinement on wrong type, E204 literal violates refinement, E205 missing field, E206 unknown field, E207 duplicate definition, E208 type cannot be inferred (add a typed `let`), E209 wrong argument count, E210 unused value, E211 match not exhaustive, E212 `?` in a function of another family, E213 ambiguous case name, E214 lambda or spawn refers to a `var`, E215 table header or row mismatch, E216 table outside an example or spec, E217 assignment to a `let` or parameter, E218 no equality or order for this type, E219 no generator for a spec parameter, E220 missing `intent` |
+| E2xx | names and types | E201 unknown name, E202 type mismatch, E203 refinement on wrong type, E204 literal violates refinement, E205 missing field, E206 unknown field, E207 duplicate definition, E208 type cannot be inferred (add a typed `let`), E209 wrong argument count, E210 unused value, E211 match not exhaustive, E212 `?` in a function of another family, E213 ambiguous case name, E214 lambda or spawn refers to a `var`, E215 table header or row mismatch, E216 table outside an example or spec, E217 assignment to a `let` or parameter, E218 no equality or order for this type, E219 no generator for a spec parameter, E220 missing `intent`, E221 `break` or `continue` outside a loop, W221 unused `let` or `var`, W222 unreachable match arm |
 | E3xx | effects | E301 effect used but not declared, E302 effect outside the module's `needs`, E303 unknown effect, E304 spawned call exceeds the caller's effects, W305 declared effect not used |
 | E4xx | contracts | E401 effectful call in a contract or refinement, E402 contract is not `Bool`, E403 `result` outside `ens`, E404 contract provably false |
 | E5xx | ids and edits | E501 stale checksum, E502 unknown id, E503 merge conflict on a node, E504 edit result does not parse, E505 sidecar missing or corrupt, E506 op not valid for this node kind, W508 ids lost in sync, W509 no id sidecar yet (beak check) |
@@ -630,7 +644,10 @@ Status: proposed.
   `replace`, `insert_before`, `insert_after` and `delete` (docs/edit-protocol.md); every example
   formats to itself.
 - **M2**: name resolution, type checker (refinements, exhaustiveness), effects, contract rules,
-  errors as data, `beak check`, `beak explain`.
+  errors as data, `beak check`, `beak explain`. Split in two: **M2a** (done): name resolution,
+  types, generics, refinements, match exhaustiveness, the E2xx codes with fixes, the prelude
+  table, `beak check --dump-types` ([docs/types.md](docs/types.md)); every example type-checks
+  with zero errors. **M2b**: effects (E3xx), contract rules (E401, E404), spec and example checks.
 - **M3**: IR, reference interpreter, `beak test` (examples, specs, fakes, seeded scheduler), first
   benchmark tasks.
 - **M4**: Python emitter and prelude. **M5**: Go emitter. **M6**: C# emitter; conformance suite
@@ -715,3 +732,39 @@ behavior described here until the owner decides:
 20. **Re-attaching is a best effort.** When one statement is deleted and its neighbour edited in
     the same text change, `beak sync` cannot tell which was deleted and may keep the wrong id
     (docs/ids.md section 5). Editing through `beak edit` keeps ids exactly.
+
+Found while building the M2a type checker (2026-12-17). The checker implements the behavior
+described here until the owner decides; details in [docs/types.md](docs/types.md):
+
+21. **`+` on `Str`.** The spec defines `+` on numbers and lists only, so `a+b` on strings is
+    `E202` with the hint to use interpolation (`"{a}{b}"`). Proposed: keep (one way to build text).
+    Agents may guess `+` first; the error teaches it.
+22. **Redefinition and shadowing.** Two `let`/`var` of one name in the same block are `E207`; a
+    nested block (a branch, a loop body, an arm, a lambda) may shadow an outer name without a
+    warning. Proposed: keep; a shadowing warning can follow if it causes bugs.
+23. **`?` in lambdas, examples and specs** is `E212`: grammar 4.5 says `?` returns from the
+    enclosing function, which a lambda body or a test line does not have. Proposed: keep.
+24. **Prelude signatures** (with open item 5). The examples fix several: `db.has` gives
+    `Result<Bool,Str>`, `db.insert` gives `Result<Unit,Str>`, `http.reply(status,value)` takes any
+    value, `memdb` takes `Map<Str,List<Str>>`, `count(xs,x)` counts equal elements (no predicate
+    form), `get` is for maps only (`at` for lists), `min`/`max` take a list or two values,
+    `len`/`count` give `Int{>=0}`. `Request` has fields `method` and `body`, `Response` has
+    `status` and `body`. The prelude adds the record `Fake` (the value of `memdb(...)` and the other
+    fakes); it is not a reserved name, so a module may define its own `Fake`.
+25. **Overloads.** Prelude functions may be overloaded by argument count and the type of the first
+    argument (`len`, `filter`, `map`, `min`, `at`, `int`...); user functions cannot (`E207`).
+    Proposed: keep.
+26. **Generic constraints.** User type parameters have no constraints: `==` on a `T` is allowed
+    (so a `Fn` instantiation is not caught), order on a `T` is `E218`. Prelude type parameters `N`
+    (a number) and `O` (an ordered type) are checked. Proposed: keep for v1.
+27. **E211 fix bodies.** A missing match arm needs a body; the fix gives one only when it is
+    mechanical (`()` for `Unit`, `None` for `Opt`, `Err("unhandled case")` for `Result<T,Str>`).
+    A placeholder expression (such as a `todo` that traps) would make the fix work for every type;
+    not proposed for v1.
+28. **New codes.** `E221` (`break` or `continue` outside a loop), and warnings `W221` (unused
+    `let`/`var`) and `W222` (unreachable match arm); warnings share the number space with errors.
+29. **`.name` on an enum value** always gives the case name, even when every case has a payload
+    field called `name`. Proposed: keep (D9 defines `.name`); the field stays reachable by a match.
+30. **Refinements in `Fn` types and nested values.** A function value whose parameter types carry
+    refinements is not checked against them (no variance rules); a value flowing into
+    `List<Qty>` from `List<Int>` gets one runtime check of the whole value. Proposed: keep for v1.

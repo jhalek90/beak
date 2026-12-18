@@ -1,0 +1,16 @@
+module generics
+type Page<T> {items:List<T>,next:Opt<Int>}
+type Box<T> = List<T>
+enum Tree<T> Leaf|Node(left:Tree<T>,value:T,right:Tree<T>)
+fn first_page<T>(xs:List<T>)->Page<T>
+fn size<T>(t:Tree<T>)->Int
+fn pick<T>(xs:List<T>,keep:Fn(T)->Bool)->Opt<T>
+fn boxed(b:List<Int>)->Int
+fn demo()->Int
+  let p:Page<Int>
+  let t:Tree<Str>
+  let found:Opt<Int>
+  let names:List<Int>
+  let pairs:List<Str>
+  let none:Opt<Str>
+  let words:List<Str>
