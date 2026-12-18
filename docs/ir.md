@@ -1,6 +1,6 @@
-# The Beak IR (M4a)
+# The Beak IR (M4)
 
-Status: implemented (`internal/ir`, milestone M4a). The IR is the contract between the front end
+Status: implemented (`internal/ir`, milestone M4a; the select sink fixed in M4b). The IR is the contract between the front end
 and every emitter (Python M4, Go M5, C# M6): an emitter reads only the IR and never the syntax
 tree or the checker. Runtime meaning is fixed by [semantics.md](semantics.md); this document says
 how the IR spells it. spec.md section 14 gives the pipeline.
@@ -58,7 +58,7 @@ rationals as text (`5`, `-1/2`); `Text` is the Beak spelling for messages (`>=0`
 | `Return Value` | nil means Unit. Inside a lambda body it leaves the lambda. |
 | `Break`, `Continue` | innermost loop |
 | `Expect Cond` / `Expect Got Want` | an `expect` line; the `Got`/`Want` form is a top-level `==` (both sides evaluated once, `got` first: semantics.md 12) |
-| `Select Arms` | spec.md 9; `SelArm` is `Name Type Chan Body` or `Else` |
+| `Select Arms` | spec.md 9; `SelArm` is `Name Type Chan Body` or `Else`. A recv arm binds `Name` to what `recv` gives (`Type` is `Opt<T>`: `None` when the channel is closed). Like `Match`, the arm bodies deliver the select's value to its sink (`Return`, `Assign`), so a select can end a function |
 
 **Locals are unique per function.** A binding that shadows a visible one (or reuses a name
 bound earlier in the same function) gets a numbered suffix (`x_2`), so targets whose scopes are

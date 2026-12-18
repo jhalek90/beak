@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/jhalek90/beak/internal/emit"
+	"github.com/jhalek90/beak/internal/interp"
 	"github.com/jhalek90/beak/internal/ir"
 	"github.com/jhalek90/beak/internal/parser"
 	"github.com/jhalek90/beak/internal/types"
@@ -43,112 +44,53 @@ type Options struct {
 // Package is the target package name the suite is emitted into.
 const Package = "conformance"
 
-// Deferral gives why a module cannot run on a pure-language target (M4a), or "" when it can:
-// effects, fakes, tasks and channels need the M4b runtime.
-func Deferral(m *ir.Module) string {
-	for _, f := range m.Funcs {
-		if len(f.Effects) > 0 {
-			return "effects (" + strings.Join(f.Effects, ",") + ")"
+// Deferral gives why a module cannot run on a target, or "" when it can. Since M4b the Python
+// target runs everything (effects, fakes, tasks and specs), so nothing is deferred; the hook
+// stays for targets under construction (Go M5, C# M6).
+func Deferral(m *ir.Module) string { return "" }
+
+// SpecInputs draws the inputs of every spec in infos with the reference interpreter's
+// generators (cases per spec: 0 means 100), for emit.Config.Specs.
+func SpecInputs(infos []*types.Info, cases int) map[string]*emit.SpecInput {
+	return SpecInputsWith(infos, cases, 0, false)
+}
+
+// SpecInputsWith is SpecInputs with a fixed seed for every spec when hasSeed (beak test --seed).
+func SpecInputsWith(infos []*types.Info, cases int, seed uint64, hasSeed bool) map[string]*emit.SpecInput {
+	p := interp.NewProgram(infos)
+	out := map[string]*emit.SpecInput{}
+	for _, m := range p.Order {
+		for name, in := range p.SpecInputs(m, cases, seed, hasSeed) {
+			out[emit.SpecKey(m.Name, name)] = &emit.SpecInput{Seed: in.Seed, Names: in.Names, Cases: in.Cases, Fail: in.Fail}
 		}
 	}
-	why := ""
-	var walk func(ss []ir.Stmt)
-	var expr func(e ir.Expr)
-	expr = func(e ir.Expr) {
-		if why != "" || e == nil {
-			return
-		}
-		switch e := e.(type) {
-		case *ir.Prim:
-			if len(e.Effects) > 0 {
-				why = "effects (" + e.Op + ")"
-			}
-			switch e.Op {
-			case "memdb", "fixed_clock", "seeded", "mem_fs":
-				why = "fakes (" + e.Op + ")"
-			}
-			for _, a := range e.Args {
-				expr(a)
-			}
-		case *ir.Spawn:
-			why = "tasks (spawn)"
-		case *ir.Lambda:
-			walk(e.Body)
-		case *ir.Call:
-			if len(e.Effects) > 0 {
-				why = "effects"
-			}
-			for _, a := range e.Args {
-				expr(a)
-			}
-		}
-	}
-	walk = func(ss []ir.Stmt) {
-		for _, s := range ss {
-			if why != "" {
-				return
-			}
-			switch s := s.(type) {
-			case *ir.Let:
-				if s.Fake {
-					why = "fakes (given " + s.Name + ")"
-				}
-				expr(s.Value)
-			case *ir.Select:
-				why = "tasks (select)"
-			case *ir.For:
-				if s.Kind == ir.ForChan {
-					why = "tasks (channel loop)"
-				}
-				expr(s.Iter)
-				walk(s.Body)
-			case *ir.If:
-				expr(s.Cond)
-				walk(s.Then)
-				walk(s.Else)
-			case *ir.Match:
-				for _, a := range s.Arms {
-					walk(a.Body)
-				}
-			case *ir.While:
-				walk(s.Body)
-			case *ir.Eval:
-				expr(s.X)
-			case *ir.Assign:
-				expr(s.Value)
-			case *ir.Return:
-				expr(s.Value)
-			case *ir.Expect:
-				expr(s.Cond)
-				expr(s.Got)
-				expr(s.Want)
-			}
-		}
-	}
-	for _, t := range m.Tests {
-		walk(t.Body)
-	}
-	return why
+	return out
 }
 
 // Load parses and checks every .beak file of dir (each must check without errors) and lowers
 // them to the IR.
 func Load(dir string) (*ir.Program, error) {
+	p, _, err := LoadInfos(dir)
+	return p, err
+}
+
+// LoadInfos is Load that also gives the checked modules.
+func LoadInfos(dir string) (*ir.Program, []*types.Info, error) {
 	names, err := filepath.Glob(filepath.Join(dir, "*.beak"))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sort.Strings(names)
 	var files []*types.File
 	for _, n := range names {
 		src, err := os.ReadFile(n)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		name := filepath.Base(n)
 		tree, dl := parser.ParseFile(name, string(src))
 		if dl.Errors() > 0 {
-			return nil, fmt.Errorf("%s", dl.Items[0].Text())
+			return nil, nil, fmt.Errorf("%s", dl.Items[0].Text())
 		}
 		files = append(files, &types.File{Name: name, Src: string(src), AST: tree})
 	}
@@ -156,11 +98,12 @@ func Load(dir string) (*ir.Program, error) {
 	for _, info := range infos {
 		for _, d := range info.Diags.Items {
 			if !d.IsWarning() {
-				return nil, fmt.Errorf("%s", d.Text())
+				return nil, nil, fmt.Errorf("%s", d.Text())
 			}
 		}
 	}
-	return ir.Lower(infos)
+	p, err := ir.Lower(infos)
+	return p, infos, err
 }
 
 // Manifest reads manifest.txt: the expected outcome per line key file|kind|name.
@@ -193,7 +136,7 @@ func Run(t Target, opt Options) (*Report, error) {
 		return nil, err
 	}
 	rep.Toolchain = v
-	prog, err := Load(opt.Dir)
+	prog, infos, err := LoadInfos(opt.Dir)
 	if err != nil {
 		return nil, err
 	}
@@ -215,7 +158,7 @@ func Run(t Target, opt Options) (*Report, error) {
 		}
 		run.Modules = append(run.Modules, m)
 	}
-	cfg := emit.Config{Package: Package, Version: opt.Version}
+	cfg := emit.Config{Package: Package, Version: opt.Version, Specs: SpecInputs(infos, 0)}
 	files, err := t.Emit(run, cfg)
 	if err != nil {
 		return nil, err
@@ -254,25 +197,30 @@ func Run(t Target, opt Options) (*Report, error) {
 		line := k + "|" + want[k]
 		if why, ok := deferred[file]; ok {
 			if why != "filtered out" {
-				rep.Deferred = append(rep.Deferred, line+"  (deferred to M4b: "+why+")")
+				rep.Deferred = append(rep.Deferred, line+"  (deferred: "+why+")")
 			}
-			continue
-		}
-		if kind == "spec" {
-			rep.Deferred = append(rep.Deferred, line+"  (deferred to M4b: specs)")
 			continue
 		}
 		g, ok := got[k]
 		switch {
 		case !ok:
 			rep.Failed = append(rep.Failed, line+"  (not run)")
-		case outcome(g) != want[k]:
+		case kind == "spec" && specOutcome(g) != specOutcome(want[k]):
+			rep.Failed = append(rep.Failed, line+"  (got "+g+")")
+		case kind != "spec" && outcome(g) != want[k]:
 			rep.Failed = append(rep.Failed, line+"  (got "+g+")")
 		default:
 			rep.Passed = append(rep.Passed, line)
 		}
 	}
 	return rep, nil
+}
+
+// specOutcome gives the comparable part of a spec outcome: "pass", or "E603 CAUSE" without the
+// counterexample (targets run the same cases but do not shrink, so their input differs).
+func specOutcome(s string) string {
+	s, _, _ = strings.Cut(s, "|")
+	return strings.TrimSpace(s)
 }
 
 // outcome gives the code part of a reported outcome ("E615 message" -> "E615").

@@ -1,4 +1,4 @@
-"""beak_rt: the runtime library of Beak programs compiled to Python (milestone M4a).
+"""beak_rt: the runtime library of Beak programs compiled to Python (milestones M4a and M4b).
 
 Generated code imports this module as ``rt``. It implements the runtime semantics of
 docs/semantics.md exactly as the reference interpreter (internal/interp) does, so every
@@ -63,19 +63,65 @@ _NAN = float("nan")
 
 
 class BeakTrap(Exception):
-    """A Beak runtime trap: ``code`` (E611...), ``msg``, and the Beak node id or None."""
+    """A Beak runtime trap: ``code`` (E611...), ``msg``, and the Beak location: ``node`` is the
+    node id or ``file:line:col`` given by the generated code (refinement checks, contracts), and
+    ``where`` the location of the innermost Beak statement, found through the module's source
+    map (.beakmap) when the trap escapes (locate)."""
 
     def __init__(self, code, msg, node=None):
         super().__init__(code, msg, node)
         self.code = code
         self.msg = msg
         self.node = node
+        self.where = None
 
     def __str__(self):
         s = self.code + " " + self.msg
         if self.node:
-            s += " at #" + str(self.node)
+            n = str(self.node)
+            s += " at " + (n if n.startswith("#") or ":" in n else "#" + n)
+        elif self.where:
+            s += " at " + self.where
         return s
+
+
+_maps = {}
+
+
+def _beakmap(path):
+    """The source map of a generated module: sorted [(python line, beak location)]."""
+    m = _maps.get(path)
+    if m is None:
+        m = []
+        try:
+            with open(path[:-3] + ".beakmap", encoding="utf-8") as f:
+                m = [(int(n), at) for n, at in json.load(f)["lines"]]
+        except (OSError, ValueError, KeyError, TypeError):
+            m = []
+        _maps[path] = m
+    return m
+
+
+def locate(exc):
+    """Set exc.where (if unset) from its traceback: the Beak statement of the innermost frame of
+    a generated module. Gives exc."""
+    if getattr(exc, "where", None):
+        return exc
+    tb = exc.__traceback__
+    found = None
+    while tb is not None:
+        g = tb.tb_frame.f_globals
+        if "BEAK_FILE" in g and g.get("__file__", "").endswith(".py"):
+            found = (g["__file__"], tb.tb_lineno)
+        tb = tb.tb_next
+    if found is not None:
+        import bisect
+
+        m = _beakmap(found[0])
+        i = bisect.bisect_right(m, (found[1], "\uffff")) - 1
+        if i >= 0:
+            exc.where = m[i][1]
+    return exc
 
 
 def trap(code, msg, node=None):
@@ -1614,6 +1660,10 @@ def _write(x, out):
                     out.append(",")
                 _write(v, out)
             out.append(")")
+    elif t is Chan:
+        out.append("<chan>")
+    elif t is Task:
+        out.append("<task>")
     elif callable(x):
         out.append("<fn>")
     else:
@@ -2158,55 +2208,706 @@ def http_reply(status, value):
     return Response(status, json_encode(value))
 
 
-# ---------------------------------------------------------------- M4b stubs
+# ---------------------------------------------------------------- effects (M4b)
+#
+# Effects reach the world through one installed context, ``Effects``: a module-level object
+# that the effect functions below (``db_get``, ``clock_now``, ...) read. Generated code never
+# passes it around: the checker guarantees that only functions declaring an effect call an
+# effect function, so a pure function cannot touch the context. Examples, generated tests and
+# ``beak conformance`` install ``Effects.fakes()`` (docs/semantics.md section 7) before every run;
+# a program's entry point installs ``Effects.real()`` or a context built by the embedding
+# application (docs/python-target.md, "Effects wiring").
 
 
-def _m4b(name):
-    def stub(*args, **kwargs):
-        raise BeakTrap("E901", name + " needs the M4b runtime (effects and tasks)")
+class SplitMix64:
+    """The SplitMix64 generator of docs/semantics.md section 8 (64-bit unsigned arithmetic)."""
 
-    stub.__name__ = name
-    stub.__doc__ = "Not yet implemented: traps E901 (milestone M4b)."
-    return stub
+    __slots__ = ("state",)
+    _M = (1 << 64) - 1
 
+    def __init__(self, seed=0):
+        self.state = seed & self._M
 
-spawn = _m4b("spawn")
-select = _m4b("select")
-chan_iter = _m4b("chan_iter")
-install_fake = _m4b("install_fake")
-chan = _m4b("chan")
-send = _m4b("send")
-recv = _m4b("recv")
-close = _m4b("close")
-wait = _m4b("wait")
-db_has = _m4b("db_has")
-db_get = _m4b("db_get")
-db_insert = _m4b("db_insert")
-db_delete = _m4b("db_delete")
-clock_now = _m4b("clock_now")
-random_int = _m4b("random_int")
-env_get = _m4b("env_get")
-fs_read = _m4b("fs_read")
-fs_write = _m4b("fs_write")
-log_info = _m4b("log_info")
-http_get = _m4b("http_get")
-memdb = _m4b("memdb")
-fixed_clock = _m4b("fixed_clock")
-seeded = _m4b("seeded")
-mem_fs = _m4b("mem_fs")
+    def next(self):
+        m = self._M
+        self.state = (self.state + 0x9E3779B97F4A7C15) & m
+        z = self.state
+        z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & m
+        z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & m
+        return z ^ (z >> 31)
+
+    def between(self, lo, hi):
+        """An Int in [lo,hi) for lo < hi: lo + next() mod (hi-lo), the width taken as unsigned."""
+        n = (hi - lo) & self._M
+        if n == 0:
+            return lo
+        return lo + self.next() % n
 
 
-# ---------------------------------------------------------------- examples
+class Db:
+    """The db effect: tables of Str keys. Every method gives a Result. Subclass it to bind a
+    real database (the extension point; beak ships no driver): has, get, insert, delete."""
+
+    def has(self, table, key):
+        raise NotImplementedError
+
+    def get(self, table, key):
+        raise NotImplementedError
+
+    def insert(self, table, key, value):
+        raise NotImplementedError
+
+    def delete(self, table, key):
+        raise NotImplementedError
+
+
+_LISTED = object()  # a key listed by memdb that holds no value
+
+
+class MemDb(Db):
+    """An in-memory store: the default fake and the default real binding."""
+
+    def __init__(self, tables=None):
+        self.tables = {t: dict(keys) for t, keys in (tables or {}).items()}
+
+    def has(self, table, key):
+        return Ok(key in self.tables.get(table, {}))
+
+    def get(self, table, key):
+        t = self.tables.get(table, {})
+        if key not in t:
+            return Ok(NONE)
+        v = t[key]
+        if v is _LISTED:
+            return Err("db: key " + key + " in " + table + " holds no value (it was only listed in memdb)")
+        return Ok(Some(v))
+
+    def insert(self, table, key, value):
+        self.tables.setdefault(table, {})[key] = value
+        return Ok(None)
+
+    def delete(self, table, key):
+        self.tables.get(table, {}).pop(key, None)
+        return Ok(None)
+
+
+class FixedClock:
+    """clock.now() gives a fixed Int (the fake: 0)."""
+
+    def __init__(self, now=0):
+        self.now_ = now
+
+    def now(self):
+        return self.now_
+
+
+class RealClock:
+    """clock.now() gives the Unix time in milliseconds."""
+
+    def now(self):
+        import time
+
+        return time.time_ns() // 1_000_000
+
+
+class SeededRandom:
+    """random.int(from,to) by SplitMix64 (the fake: seed 0)."""
+
+    def __init__(self, seed=0):
+        self.rng = SplitMix64(seed)
+
+    def int(self, lo, hi):
+        if hi <= lo:
+            return lo
+        return self.rng.between(lo, hi)
+
+
+class MemEnv:
+    """env.get from a dict (the fake: empty)."""
+
+    def __init__(self, vars_=None):
+        self.vars = dict(vars_ or {})
+
+    def get(self, name):
+        return Some(self.vars[name]) if name in self.vars else NONE
+
+
+class OsEnv:
+    """env.get from the process environment."""
+
+    def get(self, name):
+        import os
+
+        v = os.environ.get(name)
+        return NONE if v is None else Some(v)
+
+
+class MemFs:
+    """fs.read/fs.write on an in-memory dict of path to text (the fake: empty)."""
+
+    def __init__(self, files=None):
+        self.files = dict(files or {})
+
+    def read(self, path):
+        if path in self.files:
+            return Ok(self.files[path])
+        return Err("fs: no such file: " + path)
+
+    def write(self, path, text_):
+        self.files[path] = text_
+        return Ok(None)
+
+
+class OsFs:
+    """fs.read/fs.write on real files (UTF-8), relative to the working directory."""
+
+    def read(self, path):
+        try:
+            with open(path, encoding="utf-8", newline="") as f:
+                return Ok(f.read())
+        except OSError as e:
+            return Err("fs: " + (e.strerror or str(e)) + ": " + path)
+        except UnicodeDecodeError:
+            return Err("fs: not UTF-8 text: " + path)
+
+    def write(self, path, text_):
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                f.write(text_)
+            return Ok(None)
+        except OSError as e:
+            return Err("fs: " + (e.strerror or str(e)) + ": " + path)
+
+
+class CaptureLog:
+    """log.info appends to ``lines`` (the fake)."""
+
+    def __init__(self):
+        self.lines = []
+
+    def info(self, msg):
+        self.lines.append(msg)
+
+
+class StderrLog:
+    """log.info writes the line to standard error."""
+
+    def info(self, msg):
+        sys.stderr.write(msg + "\n")
+        sys.stderr.flush()
+
+
+class OfflineHttp:
+    """http.get always gives Err (the fake: no network in tests)."""
+
+    def get(self, url):
+        return Err("http: no network in beak test (" + url + ")")
+
+
+class UrllibHttp:
+    """http.get by urllib: Ok(body) for a 2xx answer, Err otherwise. Standard library only."""
+
+    def __init__(self, timeout=30.0):
+        self.timeout = timeout
+
+    def get(self, url):
+        import urllib.error
+        import urllib.request
+
+        try:
+            with urllib.request.urlopen(url, timeout=self.timeout) as r:
+                return Ok(r.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            return Err("http: status " + str(e.code) + " (" + url + ")")
+        except (urllib.error.URLError, OSError, ValueError) as e:
+            return Err("http: " + str(getattr(e, "reason", e)) + " (" + url + ")")
+
+
+class Effects:
+    """The effect context: one binding per effect module. ``Effects.fakes()`` is the
+    deterministic test context; ``Effects.real()`` binds the real world (db stays in memory
+    unless a ``Db`` subclass is passed)."""
+
+    __slots__ = ("db", "clock", "random", "env", "fs", "log", "http")
+
+    def __init__(self, db, clock, random, env, fs, log, http):
+        self.db, self.clock, self.random, self.env = db, clock, random, env
+        self.fs, self.log, self.http = fs, log, http
+
+    @classmethod
+    def fakes(cls):
+        return cls(MemDb(), FixedClock(0), SeededRandom(0), MemEnv(), MemFs(), CaptureLog(), OfflineHttp())
+
+    @classmethod
+    def real(cls, db=None, seed=None):
+        if seed is None:
+            import os
+
+            seed = int.from_bytes(os.urandom(8), "little")
+        return cls(db or MemDb(), RealClock(), SeededRandom(seed), OsEnv(), OsFs(), StderrLog(), UrllibHttp())
+
+
+_effects = Effects.fakes()
+
+
+def install(effects):
+    """Install an effect context for everything that runs from now on; gives the old one."""
+    global _effects
+    old, _effects = _effects, effects
+    return old
+
+
+def effects():
+    """The installed effect context."""
+    return _effects
+
+
+def db_has(table, key):
+    return _effects.db.has(table, key)
+
+
+def db_get(table, key):
+    return _effects.db.get(table, key)
+
+
+def db_insert(table, key, value):
+    return _effects.db.insert(table, key, value)
+
+
+def db_delete(table, key):
+    return _effects.db.delete(table, key)
+
+
+def clock_now():
+    return _effects.clock.now()
+
+
+def random_int(lo, hi):
+    return _effects.random.int(lo, hi)
+
+
+def env_get(name):
+    return _effects.env.get(name)
+
+
+def fs_read(path):
+    return _effects.fs.read(path)
+
+
+def fs_write(path, text_):
+    return _effects.fs.write(path, text_)
+
+
+def log_info(msg):
+    _effects.log.info(msg)
+
+
+def http_get(url):
+    return _effects.http.get(url)
+
+
+@dataclass(frozen=True, slots=True)
+class Fake(Record):
+    """The value of ``memdb(...)``, ``fixed_clock(n)``, ``seeded(n)``, ``mem_fs(...)``; its text
+    form is ``Fake{effect:"db"}``. ``given db=memdb(...)`` installs it (install_fake)."""
+
+    effect: str
+    data: object = None
+
+
+Fake.__match_args__ = ("effect",)
+
+
+def memdb(tables):
+    return Fake("db", {t: {k: _LISTED for k in keys} for t, keys in tables.items()})
+
+
+def fixed_clock(now):
+    return Fake("clock", now)
+
+
+def seeded(seed):
+    return Fake("random", seed & ((1 << 64) - 1))
+
+
+def mem_fs(files):
+    return Fake("fs", dict(files.items()))
+
+
+def install_fake(name, fake):
+    """``given NAME=fake``: replace that effect of the installed context."""
+    if not isinstance(fake, Fake) or fake.effect != name:
+        return
+    if name == "db":
+        _effects.db = MemDb(fake.data)
+    elif name == "clock":
+        _effects.clock = FixedClock(fake.data)
+    elif name == "random":
+        _effects.random = SeededRandom(fake.data)
+    elif name == "fs":
+        _effects.fs = MemFs(fake.data)
+
+
+# ---------------------------------------------------------------- tasks (M4b)
+#
+# The scheduler of docs/semantics.md section 6, ported from the interpreter (internal/interp
+# sched.go). Each Beak task runs on its own Python thread, but exactly one runs at a time: a
+# task hands control to the next explicitly (a per-task wake queue), so a run is deterministic
+# and schedule 0 gives the interpreter's round-robin order. Under schedule k > 0 the next task is
+# drawn by SplitMix64 seeded with k and every task operation yields first.
+
+
+class _Abort(BaseException):
+    """Unwinds a task thread when the run is over (never seen by Beak code)."""
+
+
+class Task:
+    """A running or ended task; ``wait(t)`` gives its result."""
+
+    __slots__ = ("id", "wake", "done", "result", "cond", "frames")
+
+    def __init__(self, id_):
+        import queue
+
+        self.id = id_
+        self.wake = queue.SimpleQueue()
+        self.done = False
+        self.result = None
+        self.cond = None
+        self.frames = [[]]
+
+    def runnable(self):
+        return not self.done and (self.cond is None or self.cond())
+
+    def __class_getitem__(cls, item):
+        return cls
+
+
+class Chan:
+    """A FIFO channel with capacity ``cap`` (0: unbuffered)."""
+
+    __slots__ = ("cap", "buf", "closed", "sent", "taken")
+
+    def __init__(self, cap):
+        import collections
+
+        self.cap = cap
+        self.buf = collections.deque()
+        self.closed = False
+        self.sent = 0
+        self.taken = 0
+
+    def __class_getitem__(cls, item):
+        return cls
+
+
+class Scheduler:
+    """The tasks of one run (an example, a spec case or a program). Task 0 is the caller."""
+
+    def __init__(self, mode=0):
+        self.mode = mode
+        self.rng = SplitMix64(mode) if mode > 0 else None
+        self.tasks = [Task(0)]
+        self.cur = self.tasks[0]
+        self.used = False
+        self.failed = None
+
+    def pick(self, frm):
+        tasks = self.tasks
+        n = len(tasks)
+        start = 0
+        for i, t in enumerate(tasks):
+            if t is frm:
+                start = i + 1
+        cands = [tasks[(start + k) % n] for k in range(n) if tasks[(start + k) % n].runnable()]
+        if not cands:
+            return None
+        if self.mode == 0:
+            return cands[0]
+        return cands[self.rng.next() % len(cands)]
+
+    def block(self, cond):
+        """Wait until cond() holds, running other tasks meanwhile."""
+        if self.mode == 0 and cond():
+            return
+        t = self.cur
+        t.cond = cond
+        nxt = self.pick(t)
+        if nxt is None:
+            t.cond = None
+            self._deadlock()
+        if nxt is not t:
+            self.cur = nxt
+            nxt.wake.put(True)
+            if not t.wake.get():
+                raise _Abort()
+        t.cond = None
+        self.cur = t
+        if self.failed is not None and t.id == 0:
+            f, self.failed = self.failed, None
+            raise f
+
+    def yield_(self):
+        if self.mode > 0:
+            self.block(_true)
+
+    def _deadlock(self):
+        tr = BeakTrap("E604", "deadlock: every task is blocked")
+        if self.cur.id == 0:
+            self._abort_others()
+            raise tr
+        self.failed = tr
+        self._hand_to_root()
+
+    def _hand_to_root(self):
+        root = self.tasks[0]
+        self._abort_others()
+        self.cur = root
+        root.wake.put(True)
+        raise _Abort()
+
+    def _abort_others(self):
+        for t in self.tasks[1:]:
+            if not t.done and t is not self.cur:
+                t.done = True
+                t.wake.put(False)
+
+    def finish(self):
+        """End every task still alive (after the root ended or trapped)."""
+        for t in self.tasks[1:]:
+            if not t.done:
+                t.done = True
+                t.wake.put(False)
+        self.tasks = self.tasks[:1]
+        self.cur = self.tasks[0]
+        self.failed = None
+
+    def wait_frame(self, frame):
+        """The structured wait (D10): block until every task in frame has ended, in spawn order."""
+        for t in frame:
+            if not t.done:
+                self.block(lambda t=t: t.done)
+        frame.clear()
+
+
+def _true():
+    return True
+
+
+_sched = Scheduler(0)
+
+
+def scheduler():
+    return _sched
+
+
+def enter():
+    """Start a call of a function with the task effect: a frame for the tasks it spawns."""
+    fr = []
+    _sched.cur.frames.append(fr)
+    return fr
+
+
+def leave(fr):
+    """End such a call: wait for the tasks it spawned (D10)."""
+    s = _sched
+    s.wait_frame(fr)
+    s.cur.frames.pop()
+
+
+def spawn(fn, *args):
+    """``spawn f(args)``: the arguments are already evaluated; the task starts when scheduled."""
+    s = _sched
+    s.used = True
+    t = Task(len(s.tasks))
+    s.tasks.append(t)
+    s.cur.frames[-1].append(t)
+
+    def run():
+        if not t.wake.get():
+            return
+        try:
+            try:
+                t.result = fn(*args)
+                s.wait_frame(t.frames[0])
+            except _Abort:
+                return
+            except BeakTrap as e:
+                t.done = True
+                s.failed = locate(e)
+                s._hand_to_root()
+            except BaseException as e:  # RecursionError and the like: an internal error
+                t.done = True
+                s.failed = BeakTrap("E901", "internal error in a task: " + type(e).__name__ + ": " + str(e))
+                s._hand_to_root()
+            t.done = True
+            nxt = s.pick(t)
+            if nxt is None:
+                s.failed = BeakTrap("E604", "deadlock: every task is blocked")
+                s._hand_to_root()
+            s.cur = nxt
+            nxt.wake.put(True)
+        except _Abort:
+            return
+
+    threading.Thread(target=run, daemon=True).start()
+    s.yield_()
+    return t
+
+
+def chan(cap):
+    _sched.used = True
+    return Chan(cap)
+
+
+def send(ch, v):
+    s = _sched
+    s.yield_()
+    limit = ch.cap or 1
+    s.block(lambda: ch.closed or len(ch.buf) < limit)
+    if ch.closed:
+        trap("E616", "send on a closed channel")
+    ch.buf.append(v)
+    ch.sent += 1
+    if ch.cap == 0:
+        my = ch.sent
+        s.block(lambda: ch.taken >= my)
+
+
+def _take(ch):
+    if not ch.buf:
+        return NONE
+    ch.taken += 1
+    return Some(ch.buf.popleft())
+
+
+def recv(ch):
+    s = _sched
+    s.yield_()
+    s.block(lambda: len(ch.buf) > 0 or ch.closed)
+    return _take(ch)
+
+
+def close(ch):
+    _sched.yield_()
+    if ch.closed:
+        trap("E616", "close of a closed channel")
+    ch.closed = True
+
+
+def wait(t):
+    _sched.block(lambda: t.done)
+    return t.result
+
+
+def chan_iter(ch):
+    """``for x in ch``: receive until the channel is closed and empty."""
+    while True:
+        o = recv(ch)
+        if o is NONE:
+            return
+        yield o.value
+
+
+def select(chans, has_else):
+    """``select``: (index of the first ready recv arm, its Opt value), or (-1, None) for else."""
+    s = _sched
+    s.used = True
+    s.yield_()
+
+    def ready():
+        for i, ch in enumerate(chans):
+            if ch.buf or ch.closed:
+                return i
+        return -1
+
+    i = ready()
+    if i < 0 and has_else:
+        return -1, None
+    if i < 0:
+        s.block(lambda: ready() >= 0)
+        i = ready()
+    return i, _take(chans[i])
+
+
+def run_task_root(fn, mode=0, fx=None):
+    """Run fn() as task 0 of a fresh scheduler with the effect context fx (default: fresh
+    fakes); waits for the tasks fn spawned directly. Gives (value, scheduler); traps propagate."""
+    global _sched
+    old_s, old_fx = _sched, _effects
+    _sched = Scheduler(mode)
+    install(fx if fx is not None else Effects.fakes())
+    s = _sched
+    try:
+        v = fn()
+        s.wait_frame(s.tasks[0].frames[0])
+        return v, s
+    finally:
+        s.finish()
+        _sched = old_s
+        install(old_fx)
+
+
+def run_main(fn, *args, fx=None):
+    """Entry point of a program: install the real effects (or fx), run fn(*args) as task 0 on a
+    thread with a large stack, print its text form unless it is Unit and exit; a trap prints
+    ``trap CODE MSG`` on stderr and exits 1."""
+    out = []
+
+    def body():
+        out.append(run_task_root(lambda: fn(*args), 0, fx if fx is not None else Effects.real())[0])
+
+    err = _on_big_stack(body)
+    if isinstance(err, BeakTrap):
+        sys.stderr.write("trap " + str(locate(err)) + "\n")
+        sys.exit(1)
+    if err is not None:
+        raise err
+    if out and out[0] is not None:
+        print(text(out[0]))
+    sys.exit(0)
+
+
+def _on_big_stack(body):
+    """Run body() on a thread with a large stack and recursion limit (deep Beak recursion works
+    as in the Go interpreter); gives the exception it raised, or None."""
+    box = []
+
+    def wrap():
+        try:
+            body()
+        except BaseException as e:  # handed to the caller
+            box.append(e)
+
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
+    old_size = None
+    for mib in (128, 64, 32):
+        try:
+            old_size = threading.stack_size(mib * 1024 * 1024)
+            break
+        except (ValueError, RuntimeError):
+            continue
+    th = threading.Thread(target=wrap)
+    th.start()
+    th.join()
+    if old_size is not None:
+        threading.stack_size(old_size)
+    return box[0] if box else None
+
+
+# ---------------------------------------------------------------- examples and specs
 
 
 class Tester:
-    """The state of one running example: expect results and the first failure code."""
+    """The state of one running example or spec case: expect results, the first failure code
+    and a signature of the results (compared across schedules for E606)."""
 
-    __slots__ = ("code", "failures")
+    __slots__ = ("code", "failures", "sig")
 
     def __init__(self):
         self.code = None
         self.failures = []
+        self.sig = []
 
     def _fail(self, text_, got=None, want=None):
         self.failures.append((text_, got, want))
@@ -2215,13 +2916,17 @@ class Tester:
 
     def expect(self, cond, text=None):
         """Record ``expect cond``; text is the Beak source of the line (for messages)."""
+        self.sig.append("true;" if cond else "false;")
         if not cond:
             self._fail(text)
 
     def expect_eq(self, got, want, text=None):
         """``expect got==want`` with Beak equality; a failure records both literals."""
-        if not eq(got, want):
-            self._fail(text, literal(got), literal(want))
+        ok = eq(got, want)
+        g = literal(got)
+        self.sig.append(("true " if ok else "false ") + g + ";")
+        if not ok:
+            self._fail(text, g, literal(want))
 
     def expect_cmp(self, op, got, want, text=None):
         """``expect got OP want`` for == != < <= > >= (IEEE for Float)."""
@@ -2231,8 +2936,10 @@ class Tester:
             ok = not eq(got, want)
         else:
             ok = _cmp_holds(op, got, want)
+        g = literal(got)
+        self.sig.append(("true " if ok else "false ") + g + ";")
         if not ok:
-            self._fail(text, literal(got), literal(want))
+            self._fail(text, g, literal(want))
 
     def report(self):
         """The failures as text lines: ``expect failed: SRC: expected W, got G``."""
@@ -2245,47 +2952,171 @@ class Tester:
         return out
 
 
-def run_example(fn):
-    """Run one example fn(t); the outcome: pass, E601 or the first trap code (E901 for any
-    other Python error). A failed expect before a trap keeps E601."""
+class Outcome:
+    """The result of an example or spec: ``code`` is pass, E601, a trap code, E603 or E606;
+    ``detail`` holds the messages (and for a spec the cause and the failing input)."""
+
+    __slots__ = ("code", "detail", "cause", "input")
+
+    def __init__(self, code, detail=(), cause=None, input_=None):
+        self.code, self.detail, self.cause, self.input = code, list(detail), cause, input_
+
+    def line(self):
+        if self.cause is None:
+            return self.code
+        return self.code + " " + self.cause + "|" + (self.input or "")
+
+
+SCHEDULES = 3
+
+
+def _run_once(fn, args, mode):
+    """Run fn(t, *args) as task 0 of a fresh scheduler with fresh fakes: (tester, trap, used)."""
+    global _sched
     t = Tester()
+    old_s, old_fx = _sched, _effects
+    s = _sched = Scheduler(mode)
+    install(Effects.fakes())
+    tr = None
     try:
-        fn(t)
+        fn(t, *args)
+        s.wait_frame(s.tasks[0].frames[0])
     except BeakTrap as e:
-        return t.code or e.code
-    except Exception:  # RecursionError and anything else is an internal error
-        return t.code or "E901"
-    return t.code or "pass"
+        tr = locate(e)
+    except _Abort:
+        tr = BeakTrap("E901", "internal error: the root task was aborted")
+    except Exception as e:  # RecursionError and anything else is an internal error
+        tr = BeakTrap("E901", "internal error: " + type(e).__name__ + ": " + str(e))
+    finally:
+        s.finish()
+        _sched = old_s
+        install(old_fx)
+    if tr is not None:
+        t.sig.append("trap " + tr.code + ";")
+    return t, tr, s.used
 
 
-def run_examples(file_name, examples):
-    """Manifest lines ``file|example|name|outcome`` for [(name, fn)]."""
-    return ["%s|example|%s|%s" % (file_name, name, run_example(fn)) for name, fn in examples]
+def _messages(t, tr):
+    out = t.report()
+    if tr is not None:
+        out.append("trap: " + str(tr))
+    return out
 
 
-def main_examples(file_name, examples):
+def example_outcome(fn, schedules=None):
+    """Run one example as beak test does: schedule 0, and when it made a task or channel also
+    schedules 1..schedules-1, which must give the same results (else E606). The default is
+    $BEAK_SCHEDULES or 3."""
+    if schedules is None:
+        import os
+
+        schedules = int(os.environ.get("BEAK_SCHEDULES") or SCHEDULES)
+    t, tr, used = _run_once(fn, (), 0)
+    code = t.code or (tr.code if tr is not None else "pass")
+    detail = _messages(t, tr)
+    if used:
+        for k in range(1, schedules):
+            t2, tr2, _ = _run_once(fn, (), k)
+            if t2.sig != t.sig:
+                return Outcome("E606", detail + ["result under schedule %d differs from schedule 0: %s vs %s"
+                                                 % (k, "".join(t2.sig), "".join(t.sig))])
+    return Outcome(code, detail)
+
+
+def run_example(fn):
+    """The outcome code of one example: pass, E601, E606 or the first trap code."""
+    return example_outcome(fn).code
+
+
+def spec_cases(descs, raw):
+    """Decode the embedded spec cases: raw is a tuple of cases, each a tuple of JSON texts (one
+    per forall parameter, drawn at build time by the interpreter's generator)."""
+    out = []
+    for case in raw:
+        vals = []
+        for d, js in zip(descs, case):
+            r = json_decode(js, d)
+            if not isinstance(r, Ok):
+                raise BeakTrap("E901", "embedded spec case does not decode: " + str(r.error))
+            vals.append(r.value)
+        out.append(tuple(vals))
+    return out
+
+
+def spec_outcome(fn, names, descs, raw, seed=None):
+    """Run a spec over its embedded cases in order (no shrinking): pass, or E603 with the
+    failing line's code as cause and the (unshrunk) input."""
+    cases = spec_cases(descs, raw)
+    for i, args in enumerate(cases):
+        t, tr, _ = _run_once(fn, args, 0)
+        if t.code is None and tr is None:
+            continue
+        cause = t.code or tr.code
+        inp = " ".join(n + "=" + literal(v) for n, v in zip(names, args))
+        msg = "spec failed for %s (case %d%s, not shrunk)" % (inp, i + 1, "" if seed is None else ", seed %d" % seed)
+        return Outcome("E603", [msg] + _messages(t, tr), cause, inp)
+    return Outcome("pass")
+
+
+def run_examples(file_name, examples, specs=()):
+    """Manifest lines ``file|example|name|outcome`` for [(name, fn)], then
+    ``file|spec|name|outcome`` for [(name, fn, names, descs, cases, seed)]."""
+    out = ["%s|example|%s|%s" % (file_name, name, run_example(fn)) for name, fn in examples]
+    for name, fn, names, descs, raw, seed in specs:
+        out.append("%s|spec|%s|%s" % (file_name, name, spec_outcome(fn, names, descs, raw, seed).line()))
+    return out
+
+
+def main_examples(file_name, examples, specs=()):
     """Print run_examples' lines to stdout (UTF-8, "\\n") and exit 0. Runs on a thread with a
     large stack and recursion limit, so deep Beak recursion works as in the Go interpreter."""
     result = []
-
-    def body():
-        result.extend(run_examples(file_name, examples))
-
-    sys.setrecursionlimit(max(sys.getrecursionlimit(), 20000))
-    old_size = None
-    for mib in (128, 64, 32):
-        try:
-            old_size = threading.stack_size(mib * 1024 * 1024)
-            break
-        except (ValueError, RuntimeError):
-            continue
-    th = threading.Thread(target=body)
-    th.start()
-    th.join()
-    if old_size is not None:
-        threading.stack_size(old_size)
+    err = _on_big_stack(lambda: result.extend(run_examples(file_name, examples, specs)))
+    if err is not None:
+        raise err
     data = "".join(line + "\n" for line in result).encode("utf-8", "replace")
     sys.stdout.flush()
     sys.stdout.buffer.write(data)
     sys.stdout.flush()
     sys.exit(0)
+
+
+def _report(kind, file_name, name, o):
+    """Append one JSON line to $BEAK_REPORT (beak test --target python reads it)."""
+    import os
+
+    path = os.environ.get("BEAK_REPORT")
+    if not path:
+        return
+    rec = {"kind": kind, "file": file_name, "name": name, "outcome": o.code, "detail": o.detail}
+    if o.cause is not None:
+        rec["cause"] = o.cause
+        rec["input"] = o.input
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+
+
+def check_example(case, file_name, name, fn):
+    """unittest helper: run an example; a failure (E601, a trap, E606) fails the test with
+    its code and messages."""
+    box = []
+    err = _on_big_stack(lambda: box.append(example_outcome(fn)))
+    if err is not None:
+        raise err
+    o = box[0]
+    _report("example", file_name, name, o)
+    if o.code != "pass":
+        case.fail("%s example %r: %s\n%s" % (file_name, name, o.code, "\n".join(o.detail)))
+
+
+def check_spec(case, file_name, spec):
+    """unittest helper: run a spec (name, fn, names, descs, cases, seed) over its cases."""
+    name, fn, names, descs, raw, seed = spec
+    box = []
+    err = _on_big_stack(lambda: box.append(spec_outcome(fn, names, descs, raw, seed)))
+    if err is not None:
+        raise err
+    o = box[0]
+    _report("spec", file_name, name, o)
+    if o.code != "pass":
+        case.fail("%s spec %r: %s %s\n%s" % (file_name, name, o.code, o.cause, "\n".join(o.detail)))

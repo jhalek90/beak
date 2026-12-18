@@ -20,7 +20,25 @@ type File struct {
 type Config struct {
 	Package string // the target package (Python package, Go module path tail, C# namespace)
 	Version string // the beak version, written into every file header
+	// NoContracts leaves out req, ens and refinement checks (beak.toml [build] contracts=false,
+	// D10). Overflow, division and conversion traps stay.
+	NoContracts bool
+	// Specs holds the inputs of every spec, keyed by SpecKey(module, spec name): drawn by the
+	// reference interpreter's generators so every target runs the same cases. A spec without an
+	// entry runs no cases.
+	Specs map[string]*SpecInput
 }
+
+// SpecInput is the embedded input of one spec (docs/semantics.md section 11).
+type SpecInput struct {
+	Seed  uint64
+	Names []string   // the forall parameters
+	Cases [][]string // per case, each parameter's value as JSON (json.encode's form)
+	Fail  string     // set when a case could not be generated (E603); Cases holds those before it
+}
+
+// SpecKey is the key of a spec in Config.Specs.
+func SpecKey(module, spec string) string { return module + "\x00" + spec }
 
 // Emitter is one target.
 type Emitter interface {

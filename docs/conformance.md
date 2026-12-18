@@ -1,6 +1,6 @@
 # The conformance suite
 
-Status: M3; the emitter harness is M4a. The suite pins Beak's runtime semantics ([semantics.md](semantics.md)) as programs, so
+Status: M3; the emitter harness is M4 (Python passes every line). The suite pins Beak's runtime semantics ([semantics.md](semantics.md)) as programs, so
 that the reference interpreter and every emitter (Python M4, Go M5, C# M6) are tested against
 exactly the same files.
 
@@ -61,32 +61,35 @@ Run the reference side with `go test ./internal/interp -run Conformance` (it fai
 difference) or `beak test testdata/conformance`. After an intended semantic change, regenerate
 with `go test ./internal/interp -run Conformance -update` and review the diff of the manifest.
 
-## Running it on a target (M4a)
+## Running it on a target (M4)
 
 `beak conformance --target T` and the Go test `go test ./internal/emit/T -run Conformance` (skipped
 when the target toolchain is missing) share one harness, `internal/conform`, designed once for
 every target:
 
 1. Load and check every program, lower it to the IR ([ir.md](ir.md)).
-2. **Defer** what the target does not cover yet, by a rule on the IR (`conform.Deferral`): a
-   module whose functions declare effects, whose code calls an effect or task operation, spawns,
-   selects, loops over a channel or installs a fake. Spec lines are deferred too (property tests
-   come with M4b). Deferred lines are listed with the reason, never silently dropped.
-3. Emit the remaining modules as one target package (`conformance`) plus the runtime, into a
-   temporary directory (`--out DIR` keeps it).
+2. **Defer** what the target does not cover yet, by a rule on the IR (`conform.Deferral`; it
+   defers nothing since M4b, and is the hook for Go and C# while they are built). Deferred lines
+   are listed with the reason, never silently dropped.
+3. Draw every spec's cases with the interpreter's generators (`conform.SpecInputs`: the default
+   seed and 100 cases), emit the modules as one target package (`conformance`) plus the runtime,
+   into a temporary directory (`--out DIR` keeps it).
 4. Compile every generated file with the target toolchain (Python: its own parser, no bytecode
    written).
-5. Run the package's example runner. It prints exactly one line per example in manifest form,
-   `file|example|name|outcome`, where `outcome` is `pass`, `E601` (an expect was false; the first
-   failure of the example wins) or the trap code (anything after a space is a message and is
-   ignored). A target exception that is not a Beak trap is `E901`.
-6. Compare with the manifest line by line and report `passed`, `deferred` and `failed`.
+5. Run the package's example runner. It prints exactly one line per example and spec in manifest
+   form, `file|example|name|outcome`, where `outcome` is `pass`, `E601` (an expect was false; the
+   first failure of the example wins), `E606` (schedule-dependent) or the trap code (anything
+   after a space is a message and is ignored), and `file|spec|name|pass` or
+   `file|spec|name|E603 CAUSE|INPUT`. A target exception that is not a Beak trap is `E901`.
+6. Compare with the manifest line by line and report `passed`, `deferred` and `failed`. Spec lines
+   compare `pass` or `E603 CAUSE` only: targets run the same cases but do not shrink, so their
+   input is the first failing case, not the interpreter's shrunk counterexample.
 
 Every target provides the same runner contract: each generated module exposes its examples as an
 ordered list of `(name, function)` and its source file name, and a package entry point runs them
 all (Python: `python -m <package>`; Go and C# will use a generated `main` or test that prints the
-same lines). On Python (M4a) every non-deferred line passes; `beak conformance --verbose` lists
-the deferred ones.
+same lines). On Python (M4) all 114 lines pass and nothing is deferred; the Go test also runs the
+package twice and requires the same lines (determinism).
 
 ## Adding a program
 

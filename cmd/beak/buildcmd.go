@@ -21,12 +21,15 @@ import (
 const buildUsage = `Usage: beak build [PATH...] [--target python|go|csharp|all] [--check] [--dump-ir]
                   [--out DIR] [--package NAME] [--no-test]
 
-Check the .beak files in the given files and directories (default: src/), run their examples and
-specs on the reference interpreter (as beak test), lower them to the IR (docs/ir.md) and emit
-dist/<target>/ for each target: the targets in beak.toml ([project] targets), or the one named.
+Check the .beak files in the given files and directories (default: src/) and their id sidecars,
+run their examples and specs on the reference interpreter (as beak test), lower them to the IR
+(docs/ir.md) and emit dist/<target>/ for each target: the targets in beak.toml ([project] targets), or the one named.
 Nothing is written unless everything passes. The output goes to dist/ next to beak.toml, or to
 dist/ in the current directory outside a project (--out DIR changes it). The package is the
 project name, else the name of the first directory given (--package NAME changes it).
+dist/python/ holds the package, beak_rt.py, tests/ (one unittest test per example and spec, with
+the specs' generated cases embedded), README.md and pyproject.toml. beak.toml [build]
+contracts=false leaves out req, ens and refinement checks (D10).
 
   --target T     python (implemented), go, csharp (not implemented yet), or all implemented targets
   --check        compare instead of writing; exit 1 when dist/ is stale (for CI)
@@ -40,9 +43,10 @@ target that is not implemented yet, 4 a file cannot be read or written, 5 intern
 `
 
 type beakProject struct {
-	root    string
-	name    string
-	targets []string
+	root        string
+	name        string
+	targets     []string
+	noContracts bool // [build] contracts = false (D10)
 }
 
 // readProject reads [project] name and targets from the beak.toml at or above dir.
@@ -69,10 +73,16 @@ func readProject(dir string) *beakProject {
 			continue
 		}
 		k, v, ok := strings.Cut(line, "=")
-		if !ok || section != "project" {
+		if !ok {
 			continue
 		}
 		k, v = strings.TrimSpace(k), strings.TrimSpace(v)
+		if section == "build" && k == "contracts" {
+			p.noContracts = v == "false"
+		}
+		if section != "project" {
+			continue
+		}
 		switch k {
 		case "name":
 			p.name = strings.Trim(v, `"`)
@@ -223,9 +233,10 @@ func buildCmd(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "beak build: %v\n", err)
 		return exitInternal
 	}
+	specs := conform.SpecInputs(all, testCases(dir))
 	stale := 0
 	for _, e := range emitters {
-		cfg := emit.Config{Package: pkg, Version: Version}
+		cfg := emit.Config{Package: pkg, Version: Version, Specs: specs, NoContracts: proj != nil && proj.noContracts}
 		files, err := e.Emit(prog, cfg)
 		if err != nil {
 			fmt.Fprintf(stderr, "beak build: %s: %v\n", e.Target(), err)
@@ -274,24 +285,27 @@ func diffFiles(dir, pkg string, files []emit.File) []string {
 	return out
 }
 
-// extraFiles lists files in the generated package directory that the build did not produce.
+// extraFiles lists files in the generated package directory and in tests/ that the build did
+// not produce.
 func extraFiles(dir, pkg string, files []emit.File) []string {
 	want := map[string]bool{}
 	for _, f := range files {
 		want[f.Path] = true
 	}
-	entries, err := os.ReadDir(filepath.Join(dir, pkg))
-	if err != nil {
-		return nil
-	}
 	var out []string
-	for _, e := range entries {
-		if e.IsDir() {
+	for _, sub := range []string{pkg, "tests"} {
+		entries, err := os.ReadDir(filepath.Join(dir, sub))
+		if err != nil {
 			continue
 		}
-		p := pkg + "/" + e.Name()
-		if !want[p] {
-			out = append(out, p)
+		for _, e := range entries {
+			if e.IsDir() {
+				continue
+			}
+			p := sub + "/" + e.Name()
+			if !want[p] {
+				out = append(out, p)
+			}
 		}
 	}
 	return out
@@ -301,8 +315,9 @@ const conformanceUsage = `Usage: beak conformance [--target python] [--dir DIR] 
 
 Build every program of the conformance suite (default dir: testdata/conformance) for the target,
 run its examples with the target toolchain and compare each outcome with manifest.txt
-(docs/conformance.md). Programs that need effects, fakes, tasks or specs are deferred to milestone
-M4b and listed. Prints the failures and a summary.
+(docs/conformance.md). Spec lines compare "pass" or "E603 CAUSE"; targets run the interpreter's
+generated cases without shrinking, so the counterexample may differ. Prints the failures and a
+summary (--verbose also lists deferred lines, for targets under construction).
 
 Exit codes: 0 every run line matched, 1 a line failed, 2 usage error or a target that is not
 implemented yet, 4 the target toolchain is missing or a file cannot be read.
@@ -372,7 +387,7 @@ func conformanceCmd(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stdout, "DEFERRED "+l)
 		}
 	}
-	fmt.Fprintf(stdout, "%s (%s %s): %d passed, %d deferred to M4b, %d failed\n", target, target, rep.Toolchain,
+	fmt.Fprintf(stdout, "%s (%s %s): %d passed, %d deferred, %d failed\n", target, target, rep.Toolchain,
 		len(rep.Passed), len(rep.Deferred), len(rep.Failed))
 	if len(rep.Failed) > 0 {
 		return exitProblems

@@ -39,10 +39,10 @@ module fanout "fanout.beak"
     intent "Take the next score, unless a stop signal is already waiting"
     body
       select @43:3
-        recv _:Unit stop @44:5
-          eval (case Opt<fanout.Score>.None) @44:5
-        recv s:fanout.Score data @45:5
-      return @43:3
+        recv _:Opt<Unit> stop @44:5
+          return (case Opt<fanout.Score>.None) @44:5
+        recv s:Opt<fanout.Score> data @45:5
+          return s @45:5
   fn stop_with_data_waiting()->Opt<fanout.Score>!{task} @47:1
     intent "Both channels are ready; select takes the first ready arm in source order"
     body

@@ -2,6 +2,7 @@ package python
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"os"
 	"os/exec"
@@ -133,4 +134,66 @@ func (e *Emitter) RunExamples(dir string, cfg emit.Config) ([]string, error) {
 		}
 	}
 	return lines, nil
+}
+
+// TestResult is one generated unittest test, as the runtime reports it to $BEAK_REPORT.
+type TestResult struct {
+	Kind    string   `json:"kind"` // example or spec
+	File    string   `json:"file"`
+	Name    string   `json:"name"`
+	Outcome string   `json:"outcome"` // pass, E601, a trap code, E603, E606
+	Detail  []string `json:"detail"`
+	Cause   string   `json:"cause"` // specs: the failing line's code
+	Input   string   `json:"input"` // specs: the failing (unshrunk) input
+}
+
+// RunTests runs the generated unittest tests in dir (python -m unittest discover -s tests) and
+// gives one result per example and spec, in the order unittest ran them. A failing test is a
+// result, not an error; an error means the tests could not run.
+func (e *Emitter) RunTests(dir string) ([]TestResult, error) {
+	if e.Python == nil {
+		if _, err := e.Toolchain(); err != nil {
+			return nil, err
+		}
+	}
+	rep, err := os.CreateTemp("", "beak-report-*.jsonl")
+	if err != nil {
+		return nil, err
+	}
+	rep.Close()
+	defer os.Remove(rep.Name())
+	var out bytes.Buffer
+	c := e.command(dir, "-m", "unittest", "discover", "-s", "tests")
+	c.Env = append(c.Env, "BEAK_REPORT="+rep.Name())
+	c.Stdout, c.Stderr = &out, &out
+	if err := c.Start(); err != nil {
+		return nil, err
+	}
+	done := make(chan error, 1)
+	go func() { done <- c.Wait() }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Minute):
+		_ = c.Process.Kill()
+		return nil, fmt.Errorf("python -m unittest: timed out")
+	}
+	data, err := os.ReadFile(rep.Name())
+	if err != nil {
+		return nil, err
+	}
+	var res []TestResult
+	for _, l := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(l) == "" {
+			continue
+		}
+		var r TestResult
+		if err := json.Unmarshal([]byte(l), &r); err != nil {
+			return nil, fmt.Errorf("bad test report line %q: %v", l, err)
+		}
+		res = append(res, r)
+	}
+	if len(res) == 0 && strings.Contains(out.String(), "Error") {
+		return nil, fmt.Errorf("python -m unittest:\n%s", out.String())
+	}
+	return res, nil
 }

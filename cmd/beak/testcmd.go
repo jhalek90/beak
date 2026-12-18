@@ -19,6 +19,7 @@ import (
 )
 
 const testUsage = `Usage: beak test [PATH...] [--json] [--filter TEXT] [--seed N] [--cases N] [--schedules N]
+                 [--target python]
 
 Check the .beak files in the given files and directories (default: src/), then run every example
 and spec on the reference interpreter with deterministic fakes (docs/semantics.md). A file with
@@ -31,6 +32,9 @@ and the seed, and an example whose result depends on the task schedule is E606.
   --seed N        use seed N for every spec (default: derived from the module and spec name)
   --cases N       generated cases per spec (default 100, or cases=N under [test] in beak.toml)
   --schedules N   schedules per example that uses tasks (default 3)
+  --target python build the files for Python into a temporary directory and run the generated
+                  unittest tests there instead (needs Python 3.10+); specs run the interpreter's
+                  generated cases without shrinking, so a counterexample is the first failing case
 
 Exit codes: 0 all passed, 1 check errors or failures, 2 usage error, 4 a file cannot be read,
 5 internal error.
@@ -144,6 +148,7 @@ func testCmd(args []string, stdout, stderr io.Writer) int {
 	opt := interp.Options{}
 	jsonOut := false
 	casesSet := false
+	target := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		val := func() (string, bool) {
@@ -193,6 +198,16 @@ func testCmd(args []string, stdout, stderr io.Writer) int {
 				return exitUsage
 			}
 			opt.Schedules = int(n)
+		case "--target", "-target":
+			v, ok := val()
+			if !ok {
+				return exitUsage
+			}
+			if v != "python" {
+				fmt.Fprintf(stderr, "beak test: --target %s: only python can run generated tests\n", v)
+				return exitUsage
+			}
+			target = v
 		case "-h", "--help", "-help":
 			fmt.Fprint(stdout, testUsage)
 			return exitOK
@@ -217,6 +232,9 @@ func testCmd(args []string, stdout, stderr io.Writer) int {
 	all, mine, errors, code := checkedProgram("test", paths, jsonOut, stdout, stderr)
 	if code != exitOK {
 		return code
+	}
+	if target != "" {
+		return testTarget(all, mine, errors, opt, jsonOut, stdout, stderr)
 	}
 	prog := interp.NewProgram(all)
 	examples, specs, failed, internal := 0, 0, 0, false

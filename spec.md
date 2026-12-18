@@ -6,10 +6,11 @@ sidecar with `beak show --ids` and `beak sync`, a first `beak edit`, and `beak c
 resolution, type checking, effects, contract rules and the static checks of examples and specs,
 `beak show --effects`, `beak explain`, `beak help`) and runs it (M3: the reference interpreter,
 `beak test` with fakes, generators and shrinking, `beak run`, and the conformance suite; runtime
-rules in [docs/semantics.md](docs/semantics.md)) and compiles it (M4a: the target-neutral IR,
+rules in [docs/semantics.md](docs/semantics.md)) and compiles it (M4: the target-neutral IR,
 [docs/ir.md](docs/ir.md), the emitter interface, [docs/emitters.md](docs/emitters.md), and the
-Python emitter for the pure language with its runtime library, `beak build` and
-`beak conformance`; [docs/python-target.md](docs/python-target.md)). This document is the source of truth for
+Python emitter with its runtime library: effects with fakes and real bindings, tasks on a
+deterministic scheduler, traps and contracts, generated unittest tests, `beak build`,
+`beak test --target python` and `beak conformance`; [docs/python-target.md](docs/python-target.md)). This document is the source of truth for
 the language and the toolchain. The repo is public: the spec, examples and benchmarks use synthetic
 data and invented names only.
 
@@ -461,7 +462,7 @@ contracts, the static checks of examples and specs; `--json`, `--dump-ast`, `--d
 `--effects`), `beak sync` (`--json`),
 `beak edit` (`replace`, `insert_before`, `insert_after`, `delete`; it prints the edited file's
 type diagnostics after its reply), `beak test` (M3: `--json`, `--filter`, `--seed`, `--cases`,
-`--schedules`), `beak run` (M3), `beak build` and `beak conformance` (M4a, Python), `beak explain`, `beak help` and
+`--schedules`), `beak run` (M3), `beak build`, `beak conformance` and `beak test --target python` (M4, Python), `beak explain`, `beak help` and
 `beak --version`; the other commands exit with code 2 and say they are not implemented yet.
 
 One binary, `beak`. Diagnostics go to standard output, one per line: compact text by default
@@ -485,8 +486,8 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 | `beak check [PATH...]` | parse, resolve names, type-check (refinements, exhaustiveness), check effects and contracts, and check that the sidecar matches; no formatting requirement | 0, 1, 4 |
 | `beak test [PATH...] [--filter TEXT] [--seed N] [--cases N] [--schedules N] [--json]` | `check`, then run every example and spec on the reference interpreter with fakes ([docs/semantics.md](docs/semantics.md)); prints diagnostics, one line per file and a total (`--json`: diagnostics and one result object per example or spec) | 0, 1, 4 |
 | `beak run FILE FN [ARG...]` | (proposed, M3) check FILE and call `FN` with Beak-literal arguments on the interpreter with the default fakes; print the text form of the result (and captured log lines) | 0, 1, 2, 4 |
-| `beak build [--target go\|python\|csharp\|all] [--check] [--verify]` | `check` and `test`, then emit `dist/<target>/` for the targets in `beak.toml` (or the one named). Writes nothing unless all pass. `--check` compares instead of writing. `--verify` also runs the emitted tests with the target's own toolchain (M4b). M4a implements it for `python` with `--check`, `--dump-ir` (print the IR), `--out`, `--package` and `--no-test`; `go` and `csharp` exit 2 (not implemented yet); `all` builds every implemented target | 0, 1, 2, 4 |
-| `beak conformance [--target T] [--dir DIR] [--filter TEXT] [--out DIR] [--verbose]` | (proposed, M4a) build the conformance suite for a target, run its examples with the target toolchain and compare with the manifest ([docs/conformance.md](docs/conformance.md)); prints failures and passed/deferred/failed counts | 0, 1, 2, 4 |
+| `beak build [--target go\|python\|csharp\|all] [--check] [--verify]` | `check` and `test`, then emit `dist/<target>/` for the targets in `beak.toml` (or the one named). Writes nothing unless all pass. `--check` compares instead of writing. `--verify` (proposed) would also run the emitted tests with the target's own toolchain; M4 does that with `beak test --target python` instead (open item 68). M4 implements build for `python` with `--check`, `--dump-ir` (print the IR), `--out`, `--package` and `--no-test`, checks the id sidecars first, honors `[build] contracts=false` and writes `dist/python/` (package, `beak_rt.py`, `tests/`, `README.md`, `pyproject.toml`, `.beakmap` source maps); `go` and `csharp` exit 2 (not implemented yet); `all` builds every implemented target | 0, 1, 2, 4 |
+| `beak conformance [--target T] [--dir DIR] [--filter TEXT] [--out DIR] [--verbose]` | (proposed, M4) build the conformance suite for a target, run its examples and specs with the target toolchain and compare with the manifest ([docs/conformance.md](docs/conformance.md)); prints failures and passed/deferred/failed counts | 0, 1, 2, 4 |
 | `beak fmt [PATH...] [--check] [--stdout]` | rewrite files to the canonical form and re-attach ids (`sync`) of files inside a project. `--check` lists files that would change; `--stdout` prints the formatted text | 0, 1 (parse error or difference), 4 |
 | `beak edit [FILE\|-]` | apply one edit batch (section 5.4) atomically and print the JSON reply and the file's diagnostics (JSON) | 0 (applied, clean), 1 (applied, diagnostics), 2, 3, 4 |
 | `beak show [PATH] [--ids] [--node ID] [--effects]` | print the canonical text, or with `--ids` the edit view; the first line is a note `-- src/plan.beak sum 3f9a1c07`. `--node` prints one node and its children. `--effects` prints each function's effects and the module's inferred `needs` | 0, 1, 2 (unknown id) |
@@ -688,14 +689,18 @@ Status: proposed.
   programs and a manifest; [docs/conformance.md](docs/conformance.md)) and the runtime rules
   ([docs/semantics.md](docs/semantics.md)); every example passes `beak test`. The benchmark tasks
   move to M8.
-- **M4**: Python emitter and prelude, split in two. **M4a** (done): the target-neutral IR
+- **M4** (done): Python emitter and prelude, split in two. **M4a** (done): the target-neutral IR
   ([docs/ir.md](docs/ir.md), `beak build --dump-ir`), the emitter interface and registry
   ([docs/emitters.md](docs/emitters.md)), the Python emitter for the pure language and its runtime
   library `beak_rt.py` ([docs/python-target.md](docs/python-target.md)), `beak build` and
   `beak build --check`, and `beak conformance`, which passes every conformance program of the pure
-  language on Python (effects, fakes, tasks and specs are deferred). **M4b**: effects and fakes,
-  tasks and channels, generated property tests, the full conformance suite and the final
-  `dist/` layout. **M5**: Go emitter. **M6**: C# emitter; conformance suite
+  language on Python. **M4b** (done): effects in generated code (an installed effect context with
+  the deterministic fakes and real bindings; db as an in-memory store with an extension point),
+  tasks and channels on a port of the interpreter's scheduler (threads with explicit hand-over),
+  traps with locations from a `.beakmap` source map, `contracts=false`, generated unittest tests
+  for every example and spec (spec cases drawn by the interpreter and embedded), `beak test
+  --target python`, the full conformance suite (114 of 114 lines) and the final `dist/python/`
+  layout. **M5**: Go emitter. **M6**: C# emitter; conformance suite
   passing on all three.
 - **M7**: the rest of `beak edit` (`append`, `move`, `rename`), `beak merge`, cheat-sheet
   teaching-cost measurement.
@@ -703,6 +708,15 @@ Status: proposed.
 - **M9**: interop (calling target libraries and being called by them), more targets.
 
 **Later** (ideas, not planned in any milestone):
+
+- **Real database drivers.** Generated code talks to `db` through an interface (Python:
+  `beak_rt.Db`) with an in-memory implementation; a SQL binding per target (a table of keys to
+  JSON values) comes when a program needs one, as an optional add-on, never a dependency of the
+  generated code.
+- **Go and C# emitters** are milestones M5 and M6 (docs/emitters.md has the checklist); **interop**
+  with target libraries is M9.
+- **Spec shrinking on targets.** Targets run the interpreter's cases without shrinking; a target
+  could shrink with the same candidate order if counterexamples on targets matter.
 
 - **Fakes for `env` and `http`** (open item 39): `env_of(Map)` and an `http` fake with canned
   responses, added to the prelude when an example needs them.
@@ -717,6 +731,7 @@ Status: proposed.
 ## 19. Open items
 
 Status: items 21 to 51 are decided (D11, 2026-12-18); items 52 to 60 are open (found in M4a);
+items 61 to 68 are open (found in M4b);
 items 1 to 20 are as marked. On 2026-12-17 the
 owner accepted the proposed answers to the twelve open items of the first v0.2 draft; they are
 decision D10 in [docs/decisions.md](docs/decisions.md) and are written into the sections above.
@@ -922,19 +937,20 @@ the behavior described here until the owner decides; details in
     gives the grammar `digits[.digits]`. Proposed: document the trailing point as accepted.
 54. **POSIX classes after the first class item.** `[a[:digit:]]` is accepted by `types.ReDialectOK`
     (and RE2), although the dialect excludes POSIX classes. Proposed: reject it as `E223` too.
-55. **Trap messages on Python.** Trap codes always match the interpreter, but Int overflow,
-    division by zero and index traps name no source location on Python (the runtime operations
-    take none), and JSON syntax error texts come from Python's parser. Only codes are compared by
-    the conformance suite. Proposed: keep codes as the contract; pass locations in M4b if the cost
-    is acceptable (it adds an argument to every arithmetic call).
+55. **Trap messages on Python.** Trap codes always match the interpreter. Since M4b every trap
+    names its Beak statement and node id on Python too: traps raised inside the runtime (Int
+    overflow, division by zero) are located through the `.beakmap` source map, at no cost to the
+    arithmetic calls; the location is the statement, not the expression's column. JSON syntax
+    error texts still come from Python's parser. Proposed: keep codes as the contract and this
+    location scheme.
 56. **Python emitter limits (M4a).** Dec literal patterns in `match` and guards that need
     statements (a block `if` or `match` inside a guard) are reported as "not supported" by the
     emitter; no example or conformance program uses them. Proposed: lower such arms to an
     `if`/`elif` chain in M4b.
-57. **Python `dist/` layout.** `dist/python/` holds `beak_rt.py` next to one package per project
-    (`dist/python/<package>/`, with `__main__.py` running the examples); there is no
-    `pyproject.toml` yet (see item 1). Proposed: keep this layout and decide the project file with
-    item 1 in M4b.
+57. **Python `dist/` layout.** (M4b) `dist/python/` holds `beak_rt.py`, one package per project
+    (`dist/python/<package>/` with `__main__.py` and a `.beakmap` per module), `tests/` (one
+    unittest test per example and spec), a generated `README.md` and a requirements-free
+    `pyproject.toml` (name, `requires-python = ">=3.10"`, no dependencies). Proposed: keep.
 58. **Emitter interface.** The implemented interface (section 15) passes `*ir.Program`, adds
     `MinVersion()` and an optional `Runner` (toolchain, compile, run examples) for the
     conformance harness. Proposed: adopt it as section 15.
@@ -945,3 +961,34 @@ the behavior described here until the owner decides; details in
     `Opt`/`Result` runtime classes, names that clash with Python keywords or builtins get a
     trailing `_`. Proposed: keep; they are visible in every generated file and hard to change
     after M4b.
+61. **Effect context on targets** (M4b). Generated Python reads effects from one installed
+    context (`rt.install(rt.Effects.real())`, a module global), not from a parameter: the checker
+    already guarantees that only functions declaring an effect use it, and signatures stay
+    identical to the Beak ones. Examples and tests install fresh fakes per run. Proposed: the same
+    design for Go (a package variable) and C# (a static), docs/python-target.md "Effects wiring".
+62. **`clock.now()` in the real world** has no unit in the spec; the Python binding gives Unix
+    time in milliseconds. Proposed: specify milliseconds since the Unix epoch in spec.md 10.4.
+63. **Spec runs on targets** (M4b) use the cases the interpreter's generators draw, embedded as
+    JSON at build time, and do not shrink: a failing spec on a target reports `E603` with the
+    failing line's code and the first failing input (case number and seed), and the conformance
+    harness compares `pass`/`E603 CAUSE` only. A parameter of type `Opt<Opt<T>>` drawn as
+    `Some(None)` decodes as `None` (JSON `null` for both). Proposed: keep; port shrinking later if
+    needed (Later list).
+64. **Python tasks are threads** with an explicit hand-over (one runs at a time), a port of the
+    interpreter's scheduler, chosen so generated code needs no async/generator rewrite. Each
+    hand-over is an OS thread switch: `fanout`'s spec (100 cases with tasks) takes about 0.2 s.
+    Proposed: keep; revisit only if task-heavy programs need it.
+65. **IR: select as a value** (M4b bug fix). The lowering dropped the arm values of a `select`
+    that ends a function, and typed a recv arm's binding as `T` instead of the `Opt<T>` that the
+    checker and interpreter use; both fixed (docs/ir.md), with new IR goldens. Recorded for the
+    Go and C# emitters.
+66. **Generated entry points.** `python -m <package> MODULE FUNCTION JSON...` calls a function
+    with the real effects, arguments decoded from JSON into the parameter types; generated
+    modules carry an `ENTRY` table for it. Not in spec.md; proposed: keep as the Python form of
+    `beak run` for built code.
+67. **Python emitter limits** (item 56) are unchanged: Dec literal patterns and guards that need
+    statements are still "not supported"; no example or conformance program uses them.
+    Proposed: lower such arms to an if/elif chain when a program needs them.
+68. **`beak build --verify`** (section 13) is not implemented; M4b added `beak test --target
+    python` (runs the generated unittest tests, prints `beak test`'s summary) instead. Proposed:
+    replace `--verify` with `beak test --target T` in the command table.

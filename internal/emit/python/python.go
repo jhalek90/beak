@@ -51,16 +51,29 @@ func (e *Emitter) Emit(p *ir.Program, cfg emit.Config) ([]emit.File, error) {
 	g := newProgram(p)
 	var files []emit.File
 	var names []string
+	tested := false
 	for _, m := range p.Modules {
-		src, err := g.module(m, cfg)
+		mg, src, err := g.module(m, cfg)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %v", m.File, err)
 		}
+		tests := mg.tests
 		files = append(files, emit.File{Path: pkg + "/" + pyName(m.Name) + ".py", Data: []byte(src)})
+		files = append(files, emit.File{Path: pkg + "/" + pyName(m.Name) + ".beakmap", Data: mg.beakmap()})
 		names = append(names, pyName(m.Name))
+		if len(tests) > 0 {
+			tested = true
+			files = append(files, emit.File{Path: "tests/test_" + m.Name + ".py", Data: []byte(testFile(pkg, m, tests, cfg))})
+		}
 	}
 	files = append(files, emit.File{Path: pkg + "/__init__.py", Data: []byte(initFile(pkg, names, cfg))})
 	files = append(files, emit.File{Path: pkg + "/__main__.py", Data: []byte(mainFile(pkg, names, cfg))})
+	if tested {
+		files = append(files, emit.File{Path: "tests/__init__.py", Data: []byte(header(cfg, "the Beak modules of "+pkg) +
+			`"""unittest tests generated from the examples and specs (python -m unittest discover -s tests)."""` + "\n")})
+	}
+	files = append(files, emit.File{Path: "README.md", Data: []byte(readmeFile(pkg, names, cfg))})
+	files = append(files, emit.File{Path: "pyproject.toml", Data: []byte(pyprojectFile(pkg, cfg))})
 	sort.Slice(files, func(i, j int) bool { return files[i].Path < files[j].Path })
 	return files, nil
 }
@@ -79,7 +92,7 @@ func initFile(pkg string, mods []string, cfg emit.Config) string {
 func mainFile(pkg string, mods []string, cfg emit.Config) string {
 	var b strings.Builder
 	b.WriteString(header(cfg, "the Beak modules of "+pkg))
-	b.WriteString(`"""Run the examples of every module and print one line per example (docs/conformance.md)."""` + "\n\n")
+	b.WriteString(`"""Run the examples and specs of every module and print one line each (docs/conformance.md)."""` + "\n\n")
 	b.WriteString("import importlib\nimport sys\n\nimport beak_rt as rt\n\n")
 	b.WriteString("MODULES = (\n")
 	for _, m := range mods {
@@ -87,20 +100,48 @@ func mainFile(pkg string, mods []string, cfg emit.Config) string {
 	}
 	b.WriteString(")\n\n\n")
 	b.WriteString(`def main() -> int:
-    """Import each module and run its examples; a module that fails to import is reported."""
+    """Import each module and run its examples and specs; a module that fails to import is
+    reported."""
     for name in MODULES:
         try:
             module = importlib.import_module("." + name, __package__)
         except Exception as exc:  # report and go on with the other modules
             print(f"{name}|import|{type(exc).__name__}|E901 {exc}")
             continue
-        for line in rt.run_examples(module.BEAK_FILE, module.EXAMPLES):
+        for line in rt.run_examples(module.BEAK_FILE, module.EXAMPLES, module.SPECS):
             print(line)
+    return 0
+
+
+def call(module_name: str, function: str, args: list[str]) -> int:
+    """Call MODULE.FUNCTION with JSON arguments and the real effects (rt.Effects.real())."""
+    if module_name not in MODULES:
+        print(f"unknown module {module_name} (modules: {', '.join(MODULES)})", file=sys.stderr)
+        return 2
+    module = importlib.import_module("." + module_name, __package__)
+    entry = module.ENTRY.get(function)
+    if entry is None:
+        print(f"unknown function {function} in {module_name}", file=sys.stderr)
+        return 2
+    fn, descs = entry
+    if len(args) != len(descs):
+        print(f"{function} takes {len(descs)} argument(s), got {len(args)}", file=sys.stderr)
+        return 2
+    values = []
+    for text, desc in zip(args, descs):
+        decoded = rt.json_decode(text, desc)
+        if isinstance(decoded, rt.Err):
+            print(f"argument {text!r}: {decoded.error}", file=sys.stderr)
+            return 2
+        values.append(decoded.value)
+    rt.run_main(fn, *values)
     return 0
 
 
 if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8", newline="\n")
+    if len(sys.argv) >= 3:
+        sys.exit(call(sys.argv[1], sys.argv[2], sys.argv[3:]))
     sys.exit(main())
 `)
 	return b.String()
@@ -117,7 +158,7 @@ func init() {
 	abs all any bool callable dict dir float format frozenset getattr hash id int isinstance iter len list
 	map max min next object print range repr reversed round set slice sorted str sum super tuple zip
 	rt dataclass annotations Callable TypeVar Map Some NONE None_ Ok Err Opt Result Dec
-	EXAMPLES BEAK_FILE self cls`) {
+	EXAMPLES SPECS ENTRY BEAK_FILE self cls`) {
 		pyReserved[w] = true
 	}
 }
@@ -268,12 +309,16 @@ type modGen struct {
 	descs   []string          // descriptor constant definitions, in dependency order
 	descOf  map[string]string // type text -> constant name
 	lamN    int
+	tests   []testEntry
+	marks   []mark   // statement starts, for the source map
+	srcMap  []string // "pyline beak-location" lines of the .beakmap sidecar, by line
 }
 
-func (g *program) module(m *ir.Module, cfg emit.Config) (string, error) {
+func (g *program) module(m *ir.Module, cfg emit.Config) (*modGen, string, error) {
 	mg := &modGen{g: g, m: m, cfg: cfg, imports: map[string]bool{}, needs: map[string]bool{},
 		tvars: map[string]bool{}, descOf: map[string]string{}}
-	return mg.run()
+	out, err := mg.run()
+	return mg, out, err
 }
 
 func (mg *modGen) run() (out string, err error) {
@@ -351,9 +396,14 @@ func (mg *modGen) run() (out string, err error) {
 			b.WriteString(d + "\n")
 		}
 	}
+	base := map[*strings.Builder]int{}
+	base[&fns] = b.Len()
 	b.WriteString(fns.String())
+	base[&exs] = b.Len()
 	b.WriteString(exs.String())
-	return b.String(), nil
+	out = b.String()
+	mg.lineMap(out, base)
+	return out, nil
 }
 
 func docText(s string) string {
@@ -594,6 +644,10 @@ func (mg *modGen) namedDesc(t *ir.Type) string {
 			return "rt.t_result(" + mg.desc(t.Args[0]) + ", " + mg.desc(t.Args[1]) + ")"
 		case "Entry":
 			return "rt.t_record(rt.Entry, lambda: [(\"key\", " + mg.desc(t.Args[0]) + "), (\"value\", " + mg.desc(t.Args[1]) + ")])"
+		case "Request":
+			return `rt.t_record(rt.Request, lambda: [("method", rt.T_STR), ("body", rt.T_STR)])`
+		case "Response":
+			return `rt.t_record(rt.Response, lambda: [("status", rt.T_INT), ("body", rt.T_STR)])`
 		}
 		return "rt.T_ANY"
 	}
