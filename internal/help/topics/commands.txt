@@ -21,13 +21,19 @@ Working now (M1a to M3):  beak check [PATH...] [--json] [--dump-ast] [--dump-typ
       Check, then run every example and spec on the reference interpreter with fakes
       (docs/semantics.md). Failures: E601 expect, E603 spec counterexample (shrunk, with the
       seed), E606 schedule-dependent result, trap codes E604 and E611 to E617.
+      --target python builds the files for Python and runs the generated unittest tests.
+  beak build [PATH...] [--target python] [--check] [--dump-ir] [--out DIR]
+      Check, test, then write dist/python/ (package, beak_rt.py, tests/, README.md,
+      pyproject.toml). --check exits 1 when dist/ is stale.
+  beak conformance [--target python]
+      Run the conformance suite on generated code and compare with the manifest.
   beak run FILE FN [ARG...]
       Call one function with Beak-literal arguments and print the text form of its result.
   beak explain CODE      what a diagnostic code means, with a tiny example
   beak help [TOPIC]      this help; topics are listed by `beak help`
   beak --version         the toolchain version
 
-Planned: new, build, bench, merge (see spec.md section 12).
+Planned: new, bench, merge (see spec.md section 12).
 
 Exit codes: 0 ok, 1 the program has errors, 2 usage error, 3 an edit was rejected, 4 a file
 cannot be read or written, 5 internal error (a bug in beak).

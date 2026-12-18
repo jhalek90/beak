@@ -1,10 +1,11 @@
-# Toolchain architecture (M1a, M1b, M2a, M2b, M3, M4a)
+# Toolchain architecture (M1a, M1b, M2a, M2b, M3, M4)
 
 The `beak` toolchain is written in Go, standard library only. In milestone M1a it reads `.beak`
 files, builds a syntax tree and reports syntax errors as data. M1b adds the canonical formatter,
 the node-id sidecar and edits by id. M2a adds name resolution and type checking, M2b effects,
 contract rules and the static checks of examples and specs, M3 the reference interpreter and
-`beak test` (spec.md section 18).
+`beak test`, M4 the IR and the Python emitter with effects, tasks and generated tests (spec.md
+section 18).
 
 ## Packages
 
@@ -20,11 +21,11 @@ contract rules and the static checks of examples and specs, M3 the reference int
 | `internal/ids` | id-bearing nodes, the `.beak/ids/` sidecar, re-attaching ids (`sync`), the edit view (docs/ids.md) |
 | `internal/edit` | edit batches by id: replace, insert, delete (docs/edit-protocol.md) |
 | `internal/types` | name resolution, type inference, refinements, exhaustiveness, E2xx with fixes; the prelude table (docs/types.md); effects (E3xx, W305), contract rules (E401, E404) and `show --effects` (docs/effects.md) |
-| `internal/interp` | the reference interpreter (docs/semantics.md): values, the prelude, fakes, the task scheduler, JSON, refinement checks; `Program.Test` runs examples and specs (generators, shrinking, E601 to E617) |
+| `internal/interp` | the reference interpreter (docs/semantics.md): values, the prelude, fakes, the task scheduler, JSON, refinement checks; `Program.Test` runs examples and specs (generators, shrinking, E601 to E617); `Program.SpecInputs` draws spec cases for emitters |
 | `internal/ir` | the target-neutral IR (docs/ir.md): `Lower` from checked modules, `Dump` for `beak build --dump-ir` and the goldens in `testdata/ir/` |
 | `internal/emit` | the emitter interface, the optional `Runner`, the target registry (docs/emitters.md) |
-| `internal/emit/python` | the Python emitter, its embedded runtime `runtime/beak_rt.py` and the runner (docs/python-target.md) |
-| `internal/conform` | the conformance harness shared by `beak conformance` and the emitter tests (docs/conformance.md) |
+| `internal/emit/python` | the Python emitter, its embedded runtime `runtime/beak_rt.py` (effects, scheduler, test runners), the generated tests, README, pyproject and `.beakmap` source maps, and the runner (`Compile`, `RunExamples`, `RunTests`; docs/python-target.md) |
+| `internal/conform` | the conformance harness shared by `beak conformance` and the emitter tests, and `SpecInputs` for `beak build`/`beak test --target` (docs/conformance.md) |
 | `internal/version` | the toolchain version written into generated headers |
 
 ## Data flow
@@ -61,7 +62,8 @@ file bytes
 []*types.Info (no errors)
   -> ir.Lower             *ir.Program: typed, desugared, explicit checks    (beak build --dump-ir)
   -> emit.Emitter.Emit    target files + Runtime files -> dist/<target>/     (beak build [--check])
-  -> conform.Run          emit, compile, run examples, compare with the manifest (beak conformance)
+  -> conform.Run          emit, compile, run examples and specs, compare with the manifest (beak conformance)
+  -> python.RunTests      run dist/python/tests with unittest (beak test --target python)
 ```
 
 **IR lowering.** One pass per function over the checked tree with a scope chain: names that
