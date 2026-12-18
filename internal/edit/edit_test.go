@@ -229,11 +229,11 @@ func TestInlineNodes(t *testing.T) {
 	}
 	before := byText(r, nodes)
 	_, d := Apply("src/paint.beak", r.Text, sc, &Batch{File: "src/paint.beak", Sum: sc.Sum, Ops: []Op{{Op: "delete", ID: before["Red->1"]}}})
-	if d == nil || d.Code != "E506" || !strings.Contains(d.Msg, "#7") {
+	if d == nil || d.Code != "E506" || !strings.Contains(d.Msg, "#8") {
 		t.Errorf("op on an inline arm: %v", d)
 	}
 	res, d := Apply("src/paint.beak", r.Text, sc, &Batch{File: "src/paint.beak", Sum: sc.Sum,
-		Ops: []Op{{Op: "replace", ID: "7", Text: "let n=match c|Red->10|Green->2"}, {Op: "insert_after", ID: "1", Text: "use util"}}})
+		Ops: []Op{{Op: "replace", ID: "8", Text: "let n=match c|Red->10|Green->2"}, {Op: "insert_after", ID: "1", Text: "use util"}}})
 	if d != nil {
 		t.Fatal(d.Text())
 	}
@@ -277,5 +277,20 @@ func TestIntent(t *testing.T) {
 	sameIDs(t, before, after, "fn total(qs:List<Int>)->Int", "let n=qs|>sum", "n")
 	if _, d := Apply("src/shop.beak", src, sc, &Batch{File: "src/shop.beak", Sum: sc.Sum, Ops: []Op{{Op: "insert_before", ID: id, Text: "let z=0"}}}); d == nil || d.Code != "E504" {
 		t.Errorf("statement before the intent: %v", d)
+	}
+}
+
+// TestModuleLines: the module's intent line can be replaced by id, and needs inserted after it;
+// deleting it is refused, since the module header needs one.
+func TestModuleLines(t *testing.T) {
+	src, sc, before := setup(t)
+	id := before[`intent "Synthetic module for edit tests"`]
+	res, after := apply(t, src, sc, Op{Op: "replace", ID: id, Text: `intent "A synthetic module"`}, Op{Op: "insert_after", ID: id, Text: "needs db"})
+	if after[`intent "A synthetic module"`] != id || len(res.NewIDs["1"]) != 1 || after["needs db"] != res.NewIDs["1"][0] {
+		t.Errorf("module lines: %v new %v", after, res.NewIDs)
+	}
+	sameIDs(t, before, after, "module shop", "fn total(qs:List<Int>)->Int")
+	if _, d := Apply("src/shop.beak", src, sc, &Batch{File: "src/shop.beak", Sum: sc.Sum, Ops: []Op{{Op: "delete", ID: id}}}); d == nil || d.Code != "E504" {
+		t.Errorf("deleting the module intent: %v", d)
 	}
 }

@@ -50,11 +50,11 @@ in a project (a `beak.toml` at or above them). An excerpt of the edit view:
 ```
 -- src/ingest.beak sum 10ee14af
 module ingest #1
-  intent "Accept sensor readings as JSON, store each key once, refuse readings from the future"
-  needs db,clock
+  intent "Accept sensor readings as JSON, store each key once, refuse readings from the future" #2
+  needs db,clock #3
 
-type Reading #2
-  key:Str{len 1..64} #3
+type Reading #4
+  key:Str{len 1..64} #5
 ```
 
 Tests: `go test ./...`. Architecture and how to add an error code: [docs/architecture.md](docs/architecture.md).

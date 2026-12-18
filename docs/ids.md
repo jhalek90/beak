@@ -27,19 +27,20 @@ These node kinds, with the `kind` word the sidecar uses:
 
 | kind | node |
 |---|---|
-| `module` | the module header line (its `intent` and `needs` lines have no id of their own) |
+| `module` | the module header line |
 | `use` | a `use` line |
 | `type`, `enum`, `fn`, `example`, `spec` | a top-level definition |
 | `field` | a record field (one line of a `type` block) |
 | `case` | an enum case, in the one-case-per-line form or inline in a one-line enum (`enum Step=A\|B`) |
-| `intent` | a function's `intent` line (the first child of its `fn`) |
+| `intent` | an `intent` line: the module's (the first child of `module`) or a function's (the first child of its `fn`) |
+| `needs` | the module's `needs` line (a child of `module`, after its intent) |
 | `req`, `ens` | a contract line |
 | `let`, `var`, `set` (assignment), `expr` (expression statement, inline `if`/`match` included), `if` (block if statement), `match` (block match statement), `for`, `while`, `select`, `return`, `break`, `continue` | a statement, at any depth |
 | `arm` | a `match` arm, block or inline (`match x\|A->1\|B->2`), or a `select` arm |
 | `given`, `expect`, `forall` | a line of an example or spec |
 | `row` | a table row |
 
-The module's `intent` and `needs` lines, `else`/`else if` lines and notes have no ids. A note belongs to the next
+`else`/`else if` lines and notes have no ids. A note belongs to the next
 node (D7) and moves with it.
 
 ## 3. Structural path
@@ -71,15 +72,17 @@ Format (text, `\n` line endings, deterministic, diff-friendly):
 ```
 beak-ids 1
 sum 10ee14af
-next 1d
+next 1f
 1 0 module 14bc ingest
-2 1 type 00a5 Reading
-3 1.0 field 71b9 key
+2 0.0 intent 8845
+3 0.1 needs 60bd
+4 1 type 00a5 Reading
+5 1.0 field 71b9 key
 ...
-b 3 fn 2599 store_all
-c 3.0 intent 45d0
-d 3.1 ens 973f
-e 3.2 var 3528 written
+d 3 fn 2599 store_all
+e 3.0 intent 45d0
+f 3.1 ens 973f
+g 3.2 var 3528 written
 ```
 
 - Line 1: format version. Line 2: `sum`, the file checksum: the first 8 hex digits of the SHA-256
@@ -149,23 +152,23 @@ through `beak edit` keeps ids exactly.
 ```
 -- src/ingest.beak sum 10ee14af
 module ingest #1
-  intent "Accept sensor readings as JSON, store each key once, refuse readings from the future"
-  needs db,clock
+  intent "Accept sensor readings as JSON, store each key once, refuse readings from the future" #2
+  needs db,clock #3
 
-type Reading #2
-  key:Str{len 1..64} #3
+type Reading #4
+  key:Str{len 1..64} #5
 ...
-fn store_all(rows:List<Reading>,now:Int{>=0})->Result<Tally,Str>!{db.read,db.write} #b
-  intent "Insert new keys, skip known keys, reject readings stamped after now" #c
+fn store_all(rows:List<Reading>,now:Int{>=0})->Result<Tally,Str>!{db.read,db.write} #d
+  intent "Insert new keys, skip known keys, reject readings stamped after now" #e
   -- on Ok, result is the Tally; on Err the contract does not apply
-  ens result.written+result.skipped+result.rejected==len(rows) #d
-  var written=0 #e
+  ens result.written+result.skipped+result.rejected==len(rows) #f
+  var written=0 #g
 ...
-  for r in rows #h
-    if r.at>now #i
-      rejected=rejected+1 #j
+  for r in rows #j
+    if r.at>now #k
+      rejected=rejected+1 #l
     else if db.has("readings",r.key)?
-      skipped=skipped+1 #k
+      skipped=skipped+1 #m
 ```
 
 - The first line is a note naming the project-relative file and its checksum; an edit batch
@@ -182,9 +185,9 @@ fn store_all(rows:List<Reading>,now:Int{>=0})->Result<Tally,Str>!{db.read,db.wri
   an inline node, its whole line.
 - The edit view is for reading; `#` in a `.beak` file is `E102`.
 
-Cost: on the biggest example (`examples/ingest.beak`, 48 ids) the edit view is 819 tokens against
-674 for the plain text, 22% more (o200k_base, `docs/experiments/syntax/tools/count_tokens.py`);
-over all five examples 3964 against 3206 tokens, 24% more. Reading without ids costs nothing
+Cost: on the biggest example (`examples/ingest.beak`, 50 ids) the edit view is 826 tokens against
+674 for the plain text, 23% more (o200k_base, `docs/experiments/syntax/tools/count_tokens.py`);
+over all five examples 3997 against 3206 tokens, 25% more. Reading without ids costs nothing
 extra, which is why the ids live in a sidecar (D5).
 
 ## 7. Code

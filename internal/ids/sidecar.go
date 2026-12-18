@@ -32,7 +32,7 @@ type Sidecar struct {
 // Kinds lists every node kind a sidecar row may name (docs/ids.md).
 var Kinds = map[string]bool{
 	"module": true, "use": true, "type": true, "enum": true, "fn": true, "example": true, "spec": true,
-	"field": true, "case": true, "intent": true, "req": true, "ens": true, "forall": true, "given": true, "expect": true,
+	"field": true, "case": true, "intent": true, "needs": true, "req": true, "ens": true, "forall": true, "given": true, "expect": true,
 	"row": true, "arm": true, "let": true, "var": true, "set": true, "expr": true, "if": true,
 	"match": true, "select": true, "for": true, "while": true, "return": true, "break": true,
 	"continue": true,
