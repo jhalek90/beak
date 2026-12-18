@@ -682,12 +682,12 @@ behavior described here until the owner decides:
     and lambdas stay on one line however long. Proposed: keep it for v1 (agents read tokens, not
     columns); add a width rule only if long lines turn out to hurt agents.
 13. **Choices the formatter keeps.** The tree records some author choices, and the formatter keeps
-    them: redundant parentheses (`(a)+1`), field shorthand (`Report{order}` versus
-    `Report{order:order}`), qualified or bare case names, number spelling (`1_000`, `0x1F`) and
-    string escapes. So two spellings of one program can both be canonical, which D6 forbids by the
-    letter. Proposed: accept these for v1 (they are visible, deliberate choices, and changing them
-    would need name resolution for the case names); normalize parentheses and shorthand later if
-    wanted. Lambdas are normalized: one parameter without parentheses.
+    them: qualified or bare case names, number spelling (`1_000`, `0x1F`) and string escapes. So
+    two spellings of one program can both be canonical, which D6 forbids by the letter. Proposed:
+    accept these for v1 (they are visible, deliberate choices, and changing case names would need
+    name resolution). Decided by the owner (2026-12-17): parentheses and field shorthand are
+    normalized (only the parentheses precedence needs; `Report{order}` for `order:order`), and so
+    are lambdas (one parameter without parentheses); docs/format.md section 5.
 14. **Name column in the sidecar.** Rows carry an optional fifth column, the defined or bound name,
     so a node that both moved and changed its first line (a function whose signature changed and
     that moved) keeps its id. Proposed: keep it.

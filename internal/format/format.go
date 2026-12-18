@@ -273,7 +273,7 @@ func (p *printer) decl(d ast.Decl) {
 			p.w(")")
 			if d.Ret != nil {
 				p.w("->")
-				p.typ(d.Ret)
+				p.typIn(d.Ret, d.Effects != nil)
 			}
 			if d.Effects != nil {
 				p.effects(d.Effects)
@@ -380,7 +380,30 @@ func (p *printer) effects(e *ast.Effects) {
 
 // ---- types ----
 
-func (p *printer) typ(t ast.Type) {
+func (p *printer) typ(t ast.Type) { p.typIn(t, false) }
+
+// unparenType strips grouping parentheses from a type.
+func unparenType(t ast.Type) ast.Type {
+	for {
+		pt, ok := t.(*ast.ParenType)
+		if !ok {
+			return t
+		}
+		t = pt.Inner
+	}
+}
+
+// typIn prints a type without its written parentheses; a function type gets parentheses only
+// when effects follow it that are not its own (beforeEffects), since effects after a function
+// type always belong to it.
+func (p *printer) typIn(t ast.Type, beforeEffects bool) {
+	t = unparenType(t)
+	if _, ok := t.(*ast.FnType); ok && beforeEffects {
+		p.w("(")
+		p.typIn(t, false)
+		p.w(")")
+		return
+	}
 	switch t := t.(type) {
 	case *ast.NamedType:
 		if t.Module != "" {
@@ -411,15 +434,11 @@ func (p *printer) typ(t ast.Type) {
 		}
 		p.w(")->")
 		if t.Ret != nil {
-			p.typ(t.Ret)
+			p.typIn(t.Ret, t.Effects != nil)
 		}
 		if t.Effects != nil {
 			p.effects(t.Effects)
 		}
-	case *ast.ParenType:
-		p.w("(")
-		p.typ(t.Inner)
-		p.w(")")
 	}
 }
 
@@ -557,6 +576,7 @@ func (p *printer) armBody(v ast.Expr, b *ast.Block, armInd int) {
 func PipeStages(x ast.Expr) (ast.Expr, []*ast.Pipe) {
 	var stages []*ast.Pipe
 	for {
+		x = Unparen(x)
 		pp, ok := x.(*ast.Pipe)
 		if !ok {
 			break
@@ -575,11 +595,11 @@ func PipeStages(x ast.Expr) (ast.Expr, []*ast.Pipe) {
 func (p *printer) value(x ast.Expr) {
 	head, stages := PipeStages(x)
 	if len(stages) < 3 {
-		p.expr(x)
+		p.sub(x, 1)
 		return
 	}
 	base := p.ind
-	p.expr(head)
+	p.sub(head, levelPipe)
 	for _, st := range stages {
 		p.openLine(base + 2)
 		p.stage(st)
@@ -610,18 +630,139 @@ func (p *printer) list(xs []ast.Expr) {
 		if i > 0 {
 			p.w(",")
 		}
-		p.expr(x)
+		p.sub(x, 1)
 	}
 }
 
 func (p *printer) qualifier(module ast.Expr) {
 	if module != nil {
-		p.expr(module)
+		p.postfixBase(module, true)
 		p.w(".")
 	}
 }
 
+// Precedence levels of grammar.md section 4.5, loosest first; primaries are levelPrimary.
+const (
+	levelLambda  = 1 // lambda, inline if, inline match, spawn
+	levelOr      = 2
+	levelAnd     = 3
+	levelNot     = 4
+	levelCmp     = 5 // == != < <= > >=, in, is
+	levelPipe    = 6
+	levelAdd     = 7
+	levelMul     = 8
+	levelNeg     = 9
+	levelPostfix = 10 // call, field, ?
+	levelPrimary = 11
+)
+
+// Unparen strips the parentheses written around an expression. The formatter never prints them
+// as written: it adds exactly the parentheses the precedence rules need.
+func Unparen(x ast.Expr) ast.Expr {
+	for {
+		pp, ok := x.(*ast.Paren)
+		if !ok {
+			return x
+		}
+		x = pp.X
+	}
+}
+
+func level(x ast.Expr) int {
+	switch x := x.(type) {
+	case *ast.Lambda, *ast.Spawn:
+		return levelLambda
+	case *ast.If:
+		if x.Inline {
+			return levelLambda
+		}
+		return levelPrimary // a block if ends its line; never parenthesized
+	case *ast.Match:
+		if x.Inline {
+			return levelLambda
+		}
+		return levelPrimary
+	case *ast.Binary:
+		switch x.Op {
+		case "or":
+			return levelOr
+		case "and":
+			return levelAnd
+		case "+", "-":
+			return levelAdd
+		case "*", "/", "%":
+			return levelMul
+		}
+		return levelCmp
+	case *ast.Unary:
+		if x.Op == "not" {
+			return levelNot
+		}
+		return levelNeg
+	case *ast.Is:
+		return levelCmp
+	case *ast.Pipe:
+		return levelPipe
+	case *ast.Call, *ast.Selector, *ast.Try:
+		return levelPostfix
+	}
+	return levelPrimary
+}
+
+// endsOpen reports whether an expression ends with inline match arms, which would take any "|"
+// arm written after it.
+func endsOpen(x ast.Expr) bool {
+	switch x := Unparen(x).(type) {
+	case *ast.Match:
+		return x.Inline
+	case *ast.Lambda:
+		return endsOpen(x.Body)
+	case *ast.If:
+		return x.Inline && endsOpen(x.ElseX)
+	}
+	return false
+}
+
+// sub prints an expression in a position that the parser reads at precedence min.
+func (p *printer) sub(x ast.Expr, min int) { p.subBar(x, min, false) }
+
+// subBar is sub for a position followed by "|" or "," of an inline match, where an expression
+// ending with inline arms needs parentheses.
+func (p *printer) subBar(x ast.Expr, min int, bar bool) {
+	x = Unparen(x)
+	if level(x) < min || (bar && endsOpen(x)) {
+		p.w("(")
+		p.expr(x)
+		p.w(")")
+		return
+	}
+	p.expr(x)
+}
+
+// postfixBase prints the operand of a call, a field access or a module qualifier. Besides the
+// precedence rule, a case without payload needs parentheses there (Red(1) would read as a case
+// with payload and Red.x as a qualified name), and so does a field shorthand before a field
+// (.a.b would read as one shorthand).
+func (p *printer) postfixBase(x ast.Expr, field bool) {
+	x = Unparen(x)
+	wrap := level(x) < levelPostfix
+	switch x := x.(type) {
+	case *ast.CaseLit:
+		wrap = wrap || !x.HasArgs
+	case *ast.Shorthand:
+		wrap = wrap || field
+	}
+	if wrap {
+		p.w("(")
+		p.expr(x)
+		p.w(")")
+		return
+	}
+	p.expr(x)
+}
+
 func (p *printer) expr(x ast.Expr) {
+	x = Unparen(x)
 	switch x := x.(type) {
 	case *ast.Ident:
 		p.w(x.Name)
@@ -632,12 +773,14 @@ func (p *printer) expr(x ast.Expr) {
 	case *ast.Unary:
 		if x.Op == "not" {
 			p.kw("not")
+			p.sub(x.X, levelNot)
 		} else {
 			p.w(x.Op)
+			p.sub(x.X, levelNeg)
 		}
-		p.expr(x.X)
 	case *ast.Binary:
-		p.expr(x.X)
+		lx, ly := operandLevels(x.Op)
+		p.sub(x.X, lx)
 		switch x.Op {
 		case "and", "or", "in":
 			p.w(" ")
@@ -645,9 +788,9 @@ func (p *printer) expr(x ast.Expr) {
 		default:
 			p.w(x.Op)
 		}
-		p.expr(x.Y)
+		p.sub(x.Y, ly)
 	case *ast.Is:
-		p.expr(x.X)
+		p.sub(x.X, levelPipe)
 		p.w(" ")
 		p.kw("is")
 		if x.Enum != "" {
@@ -656,24 +799,20 @@ func (p *printer) expr(x ast.Expr) {
 		}
 		p.w(x.Case)
 	case *ast.Pipe:
-		p.expr(x.X)
+		p.sub(x.X, levelPipe)
 		p.stage(x)
 	case *ast.Call:
-		p.expr(x.Fn)
+		p.postfixBase(x.Fn, false)
 		p.w("(")
 		p.list(x.Args)
 		p.w(")")
 	case *ast.Selector:
-		p.expr(x.X)
+		p.postfixBase(x.X, true)
 		p.w(".")
 		p.w(x.Name)
 	case *ast.Try:
-		p.expr(x.X)
+		p.sub(x.X, levelPostfix)
 		p.w("?")
-	case *ast.Paren:
-		p.w("(")
-		p.expr(x.X)
-		p.w(")")
 	case *ast.ListLit:
 		p.w("[")
 		p.list(x.Elems)
@@ -684,9 +823,9 @@ func (p *printer) expr(x ast.Expr) {
 			if i > 0 {
 				p.w(",")
 			}
-			p.expr(e.Key)
+			p.sub(e.Key, 1)
 			p.w(":")
-			p.expr(e.Value)
+			p.sub(e.Value, 1)
 		}
 		p.w("}")
 	case *ast.Shorthand:
@@ -700,9 +839,9 @@ func (p *printer) expr(x ast.Expr) {
 				p.w(",")
 			}
 			p.w(f.Name)
-			if f.Value != nil {
+			if !IsShorthand(f) {
 				p.w(":")
-				p.expr(f.Value)
+				p.sub(f.Value, 1)
 			}
 		}
 		p.w("}")
@@ -737,40 +876,66 @@ func (p *printer) expr(x ast.Expr) {
 			p.w("(" + strings.Join(x.Params, ",") + ")")
 		}
 		p.w("=>")
-		p.expr(x.Body)
+		p.sub(x.Body, 1)
 	case *ast.If:
 		p.ifExpr(x)
 	case *ast.Match:
 		p.matchExpr(x)
 	case *ast.Spawn:
 		p.kw("spawn")
-		p.expr(x.Call)
+		p.sub(x.Call, levelPostfix)
 	}
+}
+
+// operandLevels gives the precedence the parser reads the left and right operand of a binary
+// operator at (all are left-associative except comparisons, which do not chain).
+func operandLevels(op string) (int, int) {
+	switch op {
+	case "or":
+		return levelOr, levelAnd
+	case "and":
+		return levelAnd, levelNot
+	case "+", "-":
+		return levelAdd, levelMul
+	case "*", "/", "%":
+		return levelMul, levelNeg
+	}
+	return levelPipe, levelPipe
+}
+
+// IsShorthand reports whether a record field is written in shorthand form, Report{order}: when
+// its value is the variable of the same name.
+func IsShorthand(f *ast.FieldInit) bool {
+	if f.Value == nil {
+		return true
+	}
+	id, ok := Unparen(f.Value).(*ast.Ident)
+	return ok && id.Name == f.Name
 }
 
 func (p *printer) ifExpr(x *ast.If) {
 	p.kw("if")
 	if x.Inline {
-		p.expr(x.Cond)
+		p.sub(x.Cond, 1)
 		p.w(" ")
 		p.kw("then")
-		p.expr(x.ThenX)
+		p.sub(x.ThenX, 1)
 		p.w(" ")
 		p.kw("else")
-		p.expr(x.ElseX)
+		p.sub(x.ElseX, 1)
 		return
 	}
 	base := p.ind
 	for i, br := range x.Branches {
 		if i == 0 {
-			p.expr(br.Cond)
+			p.sub(br.Cond, 1)
 			p.block(br.Body, base+2)
 			continue
 		}
 		p.node(br, base, func() {
 			p.kw("else")
 			p.kw("if")
-			p.expr(br.Cond)
+			p.sub(br.Cond, 1)
 			p.block(br.Body, base+2)
 		})
 	}
@@ -785,24 +950,29 @@ func (p *printer) ifExpr(x *ast.If) {
 func (p *printer) matchExpr(x *ast.Match) {
 	base := p.ind
 	p.kw("match")
-	p.list(x.Subjects)
+	for i, s := range x.Subjects {
+		if i > 0 {
+			p.w(",")
+		}
+		p.subBar(s, 1, x.Inline)
+	}
 	if x.Inline {
-		for _, a := range x.Arms {
+		for i, a := range x.Arms {
 			p.w("|")
-			p.armHead(a)
-			p.expr(a.Value)
+			p.armHead(a, true)
+			p.subBar(a.Value, 1, i < len(x.Arms)-1)
 		}
 		return
 	}
 	for _, a := range x.Arms {
 		p.node(a, base+2, func() {
-			p.armHead(a)
+			p.armHead(a, false)
 			p.armBody(a.Value, a.Body, base+2)
 		})
 	}
 }
 
-func (p *printer) armHead(a *ast.Arm) {
+func (p *printer) armHead(a *ast.Arm, inline bool) {
 	for i, pt := range a.Patterns {
 		if i > 0 {
 			p.w(",")
@@ -812,7 +982,7 @@ func (p *printer) armHead(a *ast.Arm) {
 	if a.Guard != nil {
 		p.w(" ")
 		p.kw("if")
-		p.expr(a.Guard)
+		p.subBar(a.Guard, 1, inline)
 	}
 	p.w("->")
 }
@@ -864,7 +1034,11 @@ func (p *printer) str(s *ast.StrLit) {
 				break
 			}
 			b.WriteString(raw[last:part.RawStart])
-			b.WriteString(Expr(part.X))
+			text := Expr(part.X)
+			if strings.HasPrefix(text, "{") {
+				text = "(" + text + ")" // "{{" would read as a literal brace
+			}
+			b.WriteString(text)
 			last = part.RawEnd
 		}
 		if ok {
@@ -889,7 +1063,7 @@ func (p *printer) str(s *ast.StrLit) {
 func Expr(x ast.Expr) string {
 	p := &printer{res: &Result{Lines: map[ast.Node]Range{}, Forall: map[*ast.SpecDecl]int{}, InString: map[int]bool{}}}
 	p.openLine(0)
-	p.expr(x)
+	p.sub(x, 1)
 	p.closeLine()
 	return strings.Join(p.lines, "\n")
 }

@@ -169,8 +169,11 @@ in full, with examples, and lists what the formatter keeps as written (spec.md s
   keyword (`let x`, `fn f`, `needs none`, `not x`, `a and b`, `x is Create`, `k in m`,
   `if c then a else b`), and between `len`/`re` and their argument in a refinement. There is no
   space before `!{`. Two more exceptions: `- -x` keeps a space (section 2.5) and a closing `>` of a `<...>` list
-  keeps a space before `=` (section 2.4). A keyword keeps its space before `(`: `not (a)`
+  keeps a space before `=` (section 2.4). A keyword keeps its space before `(`: `not (a or b)`
   *(proposed)*.
+- **Parentheses and shorthand:** the formatter prints exactly the parentheses precedence needs
+  (section 4.5), never redundant ones (`not (a)` becomes `not a`), and writes a field whose value
+  is the variable of the same name in shorthand (`Report{order}`).
 - **Pipelines:** a pipeline with three or more `|>` stages that is a whole statement, or the whole
   right side of `let`, `var`, an assignment or `return`, puts each stage on its own line, starting
   with `|>`, at the statement's indentation +2. Shorter pipelines, and pipelines inside other

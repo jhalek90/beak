@@ -9,7 +9,8 @@ import (
 var itoa = strconv.Itoa
 
 // Equal reports whether two trees are the same program text-independently: it ignores spans, ids,
-// note positions and the layout flags the formatter decides (EnumDecl.Block, Lambda.Parens). A
+// note positions, written parentheses (Paren, ParenType), the field shorthand (Report{order} equals
+// Report{order:order}) and the layout flags the formatter decides (EnumDecl.Block, Lambda.Parens). A
 // string literal's Raw spelling is compared only when it has no interpolated parts, because the
 // formatter reprints the expressions inside "{...}", and then with CRLF read as LF. Diff gives the path of the first difference.
 func Equal(a, b Node) bool { return Diff(a, b) == "" }
@@ -21,7 +22,34 @@ func Diff(a, b Node) string {
 
 var skipFields = map[string]bool{"Sp": true, "ID": true, "Pos": true, "RawStart": true, "RawEnd": true}
 
+var (
+	parenType     = reflect.TypeOf(&Paren{})
+	parenTypeType = reflect.TypeOf(&ParenType{})
+	fieldInitType = reflect.TypeOf(FieldInit{})
+)
+
+// norm steps through interfaces and written parentheses to the node they hold.
+func norm(v reflect.Value) reflect.Value {
+	for v.IsValid() {
+		switch {
+		case v.Kind() == reflect.Interface:
+			if v.IsNil() {
+				return reflect.Value{}
+			}
+			v = v.Elem()
+		case v.Type() == parenType && !v.IsNil():
+			v = reflect.ValueOf(v.Interface().(*Paren).X)
+		case v.Type() == parenTypeType && !v.IsNil():
+			v = reflect.ValueOf(v.Interface().(*ParenType).Inner)
+		default:
+			return v
+		}
+	}
+	return v
+}
+
 func diff(a, b reflect.Value, path string) string {
+	a, b = norm(a), norm(b)
 	if a.IsValid() != b.IsValid() {
 		return path + ": one side missing"
 	}
@@ -52,6 +80,13 @@ func diff(a, b reflect.Value, path string) string {
 		return ""
 	case reflect.Struct:
 		t := a.Type()
+		if t == fieldInitType {
+			fa, fb := a.Interface().(FieldInit), b.Interface().(FieldInit)
+			if fa.Name != fb.Name {
+				return path + ".Name: values differ"
+			}
+			return diff(reflect.ValueOf(fieldValue(fa)), reflect.ValueOf(fieldValue(fb)), path+".Value")
+		}
 		interp := false
 		if t == reflect.TypeOf(StrLit{}) {
 			for _, p := range a.Interface().(StrLit).Parts {
@@ -93,4 +128,12 @@ func diff(a, b reflect.Value, path string) string {
 		}
 		return ""
 	}
+}
+
+// fieldValue gives a field's value, spelling out the shorthand: Report{order} has value order.
+func fieldValue(f FieldInit) Expr {
+	if f.Value == nil {
+		return &Ident{Name: f.Name}
+	}
+	return f.Value
 }
