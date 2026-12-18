@@ -97,7 +97,7 @@ func (in *Interp) builtin(name string, a []Value, n ast.Expr, e *env) Value {
 		}
 		best := xs[0]
 		for _, el := range xs[1:] {
-			if (name == "min" && less(el, best)) || (name == "max" && less(best, el)) {
+			if (name == "min" && Compare(el, best) < 0) || (name == "max" && Compare(best, el) < 0) {
 				best = el
 			}
 		}

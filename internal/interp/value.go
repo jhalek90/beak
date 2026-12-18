@@ -217,11 +217,12 @@ func (m *Map) Put(k, v Value) *Map {
 	n := &Map{Keys: make([]Value, 0, len(m.Keys)+1), Vals: make([]Value, 0, len(m.Keys)+1)}
 	n.Keys = append(n.Keys, m.Keys[:i]...)
 	n.Vals = append(n.Vals, m.Vals[:i]...)
-	n.Keys = append(n.Keys, k)
-	n.Vals = append(n.Vals, v)
 	if ok {
+		k = m.Keys[i] // an equal key (1.0d for 1.00d) keeps the stored spelling
 		i++
 	}
+	n.Keys = append(n.Keys, k)
+	n.Vals = append(n.Vals, v)
 	n.Keys = append(n.Keys, m.Keys[i:]...)
 	n.Vals = append(n.Vals, m.Vals[i:]...)
 	return n

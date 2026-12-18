@@ -316,15 +316,12 @@ func genRe(re *syntax.Regexp, r *splitMix, b *strings.Builder, depth int) {
 		if total == 0 {
 			return
 		}
-		// prefer printable ASCII when the class allows it
+		// uniform over the class's members
 		k := int(r.intn(uint64(total)))
 		for i := 0; i+1 < len(re.Rune); i += 2 {
 			n := int(re.Rune[i+1]-re.Rune[i]) + 1
 			if k < n {
 				c := re.Rune[i] + rune(k)
-				if c > 0x7e && re.Rune[i] <= 0x7e && re.Rune[i] >= 0x20 {
-					c = re.Rune[i] + rune(k%(0x7f-int(re.Rune[i])))
-				}
 				if !utf8.ValidRune(c) {
 					c = 'a'
 				}
