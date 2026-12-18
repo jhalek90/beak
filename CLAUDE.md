@@ -37,3 +37,7 @@ Run over the staged changes (`git diff --cached`) before every commit and fix or
 5. No real-world datasets or copied real code.
 
 Legitimate hits (for example this list, or the word "vendor" in a rule) are fine only when they are clearly not data.
+
+## Project notes
+
+- Syntax experiment results are in `docs/experiments/syntax/REPORT.md` (recommends style A, not yet decided by the owner). Its token counts use tiktoken as an offline proxy, installed in a venv outside the repo; never commit a venv or `go.mod` there.
