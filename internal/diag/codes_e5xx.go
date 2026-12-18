@@ -1,6 +1,6 @@
 package diag
 
-// E5xx: ids and edits (spec.md sections 5 and 13). E501, E502, E505 and W508 are checked since
+// E5xx: ids and edits (spec.md sections 5 and 13). E501, E502, E505, W508 and W509 are checked since
 // M1b (beak check, show, sync, fmt); the others arrive with beak edit and beak merge (M7).
 func init() {
 	register(
@@ -26,5 +26,9 @@ func init() {
 			Explain: "After a direct text edit, beak sync (or beak fmt) could not match a node of the old text to any node of the new one, so its id is retired and never reused. This is expected for deleted nodes; for an edited node the new node got a fresh id. Edit through ids to keep them.",
 			Wrong:   "-- deleted the line 'let n=len(xs)' #7 by hand, then beak sync",
 			Right:   "W508 src/plan.beak:1:1 #7 id lost in sync: let n (was at 2.1)"},
+		Info{Code: "W509", Title: "no id sidecar yet", Checked: "M1b",
+			Explain: "beak check found a file in a project that has no id sidecar in .beak/ids/ yet, usually a new file that was never synced. Checking goes on and the exit code is not affected, but beak show --ids and beak edit need the sidecar (they stop with E505). Run 'beak sync' (or 'beak fmt') and commit the sidecar with the file.",
+			Wrong:   "beak check src/new_module.beak   (never synced: W509)",
+			Right:   "beak sync src/new_module.beak"},
 	)
 }

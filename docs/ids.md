@@ -94,8 +94,10 @@ d 3.1 var 52f1 written
   below `next`; paths are unique. `beak` checks all of this when it reads a sidecar (`E505`).
 
 The sidecar is valid for a file when its `sum` equals the checksum of the file's canonical text.
-`beak check` reports a missing sidecar (`E505`) and a stale one (`E501`) for files in a project;
-`beak show --ids` and `beak edit` refuse to work with stale ids.
+For files in a project, `beak check` reports a missing sidecar as a warning (`W509`, which does
+not change the exit code, so a new file passes until its first sync), and a corrupt (`E505`) or
+stale (`E501`) one as an error. `beak show --ids` and `beak edit` refuse to work without a sidecar
+(`E505`) or with stale ids (`E501`).
 
 ## 5. Re-attaching ids after a text edit (`beak sync`)
 

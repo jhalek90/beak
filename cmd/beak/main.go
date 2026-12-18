@@ -81,7 +81,7 @@ const checkUsage = `Usage: beak check [PATH...] [--json] [--dump-ast]
 Parse every .beak file in the given files and directories (default: src/) and print diagnostics,
 one per line. In this version only syntax is checked (no names, types, effects or contracts
 yet), plus, for a file inside a project (a beak.toml above it), that its id sidecar in .beak/ids/
-is present and matches the file (E505, E501: run beak sync).
+matches the file (E505 corrupt, E501 stale; a missing sidecar is only warning W509: run beak sync).
 
   --json       print each diagnostic as one JSON object per line
   --dump-ast   print each file's syntax tree (an S-expression) before its diagnostics
@@ -122,7 +122,7 @@ func check(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "beak check: no .beak files in %s\n", strings.Join(paths, " "))
 		return exitEnv
 	}
-	errors, internal, truncated := 0, false, 0
+	errors, warnings, internal, truncated := 0, 0, false, 0
 	for _, f := range files {
 		src, err := os.ReadFile(f)
 		if err != nil {
@@ -152,7 +152,11 @@ func check(args []string, stdout, stderr io.Writer) int {
 				} else {
 					fmt.Fprintln(stdout, d.Text())
 				}
-				errors++
+				if d.IsWarning() {
+					warnings++
+				} else {
+					errors++
+				}
 			}
 		}
 		if dl.Truncated {
@@ -161,7 +165,11 @@ func check(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	if !jsonOut {
-		fmt.Fprintf(stderr, "beak check: %d file(s), %d error(s) (syntax only)\n", len(files), errors)
+		w := ""
+		if warnings > 0 {
+			w = fmt.Sprintf(", %d warning(s)", warnings)
+		}
+		fmt.Fprintf(stderr, "beak check: %d file(s), %d error(s)%s (syntax only)\n", len(files), errors, w)
 	}
 	switch {
 	case internal:
