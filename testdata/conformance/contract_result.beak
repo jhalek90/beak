@@ -1,0 +1,19 @@
+module contract_result
+  intent "ens on a Result checks the Ok value and holds on Err"
+
+fn checked(n:Int)->Result<Int,Str>
+  intent "Ok when positive"
+  ens result>0
+  if n>0 then Ok(n) else Err("not positive")
+
+fn broken(n:Int)->Opt<Int>
+  intent "Some value that breaks the ens"
+  ens result>100
+  Some(n)
+
+example "err needs nothing"
+  expect checked(-1)==Err("not positive")
+  expect checked(3)==Ok(3)
+
+example "some is checked"
+  expect broken(5)==Some(5)

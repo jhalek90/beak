@@ -1,0 +1,14 @@
+module big_arith
+  intent "Big integers do not overflow; division truncates"
+
+fn twice(x:Big)->Big
+  intent "Double"
+  x*2n
+
+example "big values"
+  expect str(pow(2n,100))=="1267650600228229401496703205376"
+  expect twice(9_223_372_036_854_775_807n)==18_446_744_073_709_551_614n
+  expect -7n/2n==-3n
+  expect -7n%2n==-1n
+  expect str(big(5))=="5"
+  expect int(12n)==12

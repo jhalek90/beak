@@ -286,11 +286,11 @@ func (in *Interp) builtin(name string, a []Value, n ast.Expr, e *env) Value {
 		}
 		return out
 	case "trim":
-		return strings.TrimSpace(a[0].(string))
+		return strings.Trim(a[0].(string), asciiSpace)
 	case "lower":
-		return strings.ToLower(a[0].(string))
+		return mapASCII(a[0].(string), 'A', 'Z', 'a'-'A')
 	case "upper":
-		return strings.ToUpper(a[0].(string))
+		return mapASCII(a[0].(string), 'a', 'z', 'A'-'a')
 	case "starts_with":
 		return strings.HasPrefix(a[0].(string), a[1].(string))
 	case "ends_with":
@@ -651,3 +651,19 @@ func reDialectOK(pat string) bool {
 
 // twoTo63 is 2^63, the first Float above the Int range.
 var twoTo63 = math.Ldexp(1, 63)
+
+// asciiSpace is what trim removes: ASCII whitespace only, so every target agrees.
+const asciiSpace = " \t\n\r\v\f"
+
+// mapASCII shifts the letters lo..hi by d and keeps every other character (lower and upper
+// change ASCII letters only; docs/semantics.md section 4).
+func mapASCII(s string, lo, hi rune, d rune) string {
+	var b strings.Builder
+	for _, r := range s {
+		if r >= lo && r <= hi {
+			r += d
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}

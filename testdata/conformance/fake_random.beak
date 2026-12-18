@@ -1,0 +1,13 @@
+module fake_random
+  intent "random.int draws from SplitMix64: seed 0 by default; seeded replaces it"
+
+fn roll(n:Int)->List<Int>!{random}
+  intent "n draws in [0,100)"
+  range(0,n)|>map(_=>random.int(0,100))
+
+example "default seed"
+  expect roll(5)==[35,0,79,44,47]
+
+example "seeded"
+  given random=seeded(42)
+  expect roll(5)==[13,91,58,64,50]

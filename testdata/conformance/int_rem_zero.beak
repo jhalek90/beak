@@ -1,0 +1,9 @@
+module int_rem_zero
+  intent "Int remainder by zero traps"
+
+fn r(a:Int,b:Int)->Int
+  intent "Remainder"
+  a%b
+
+example "remainder by zero"
+  expect r(1,0)==0

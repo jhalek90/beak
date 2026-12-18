@@ -1,0 +1,17 @@
+module map_ops
+  intent "Map functions: get, put, remove, filter and map keep keys, entries"
+
+example "maps"
+  given m={"a":1,"b":2}
+  expect get(m,"a")==Some(1)
+  expect get(m,"z")==None
+  expect put(m,"c",3)=={"a":1,"b":2,"c":3}
+  expect put(m,"a",9)=={"a":9,"b":2}
+  expect remove(m,"a")=={"b":2}
+  expect remove(m,"z")==m
+  expect len(m)==2
+  expect m|>filter((k,v)=>v>1)=={"b":2}
+  expect m|>map((k,v)=>"{k}{v}")=={"a":"a1","b":"b2"}
+  expect entries(m)|>map(.key)==["a","b"]
+  expect entries(m)|>map(.value)==[1,2]
+  expect "a" in m

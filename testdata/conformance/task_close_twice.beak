@@ -1,0 +1,11 @@
+module task_close_twice
+  intent "A second close traps"
+
+fn bad()!{task}
+  intent "Close twice"
+  let ch:Chan<Int> =chan(1)
+  close(ch)
+  close(ch)
+
+example "close twice"
+  expect bad()==()

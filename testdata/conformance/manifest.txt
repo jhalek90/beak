@@ -1,0 +1,113 @@
+-- The Beak conformance suite (docs/conformance.md): the expected outcome of every example and
+-- spec in testdata/conformance, as the reference interpreter gives it. One line per test:
+--   file|example|name|outcome            outcome: pass, or the failure code (a trap code, E601, E606)
+--   file|spec|name|E603 CAUSE|INPUT       a spec counterexample: the failing line's code and the
+--                                        shrunk input (reproducible only with the same generator)
+-- Regenerate with go test ./internal/interp -run Conformance -update and review the diff.
+big_arith.beak|example|big values|pass
+big_div_zero.beak|example|divide by zero|E612
+contract_ens.beak|example|valid|pass
+contract_ens.beak|example|broken postcondition|E614
+contract_req.beak|example|valid|pass
+contract_req.beak|example|caller breaks the contract|E613
+contract_result.beak|example|err needs nothing|pass
+contract_result.beak|example|some is checked|E614
+control_flow.beak|example|loops|pass
+conv_big_range.beak|example|two to the 64|E617
+conv_float_range.beak|example|too large|E617
+conv_nan.beak|example|nan|E617
+conversions.beak|example|conversions|pass
+dec_div.beak|example|rounding|pass
+dec_div_zero.beak|example|divide by zero|E612
+dec_overflow.beak|example|28 digits fit|pass
+dec_overflow.beak|example|29 digits trap|E611
+dec_scale.beak|example|scale rules|pass
+enum_match.beak|example|arms|pass
+enum_names.beak|example|names|pass
+equality.beak|example|structural|pass
+fake_clock.beak|example|default|pass
+fake_clock.beak|example|fixed|pass
+fake_db.beak|example|default is empty|pass
+fake_db.beak|example|memdb keys|pass
+fake_fs_env_http.beak|example|defaults|pass
+fake_fs_env_http.beak|example|mem_fs|pass
+fake_random.beak|example|default seed|pass
+fake_random.beak|example|seeded|pass
+float_format.beak|example|text forms|pass
+float_special.beak|example|infinities and NaN|pass
+generics.beak|example|generic|pass
+int_abs_overflow.beak|example|abs works|pass
+int_abs_overflow.beak|example|abs of min traps|E611
+int_arith.beak|example|precedence and division|pass
+int_div_zero.beak|example|divide by zero|E612
+int_min_div.beak|example|remainder is zero|pass
+int_min_div.beak|example|quotient overflows|E611
+int_overflow_add.beak|example|max plus zero is fine|pass
+int_overflow_add.beak|example|max plus one traps|E611
+int_overflow_mul.beak|example|large product is fine|pass
+int_overflow_mul.beak|example|one more traps|E611
+int_overflow_neg.beak|example|negating min traps|E611
+int_overflow_pow.beak|example|two to the 62|pass
+int_overflow_pow.beak|example|two to the 63 traps|E611
+int_overflow_sub.beak|example|min minus one traps|E611
+int_rem_zero.beak|example|remainder by zero|E612
+json_decode.beak|example|valid|pass
+json_decode.beak|example|invalid|pass
+json_encode.beak|example|encode|pass
+json_roundtrip.beak|example|roundtrip|pass
+lambdas.beak|example|function values|pass
+list_ops.beak|example|lists|pass
+list_sort.beak|example|sorting|pass
+map_enum_keys.beak|example|enum keys|pass
+map_enum_keys.beak|example|group_by|pass
+map_ops.beak|example|maps|pass
+map_order.beak|example|string keys|pass
+map_order.beak|example|int keys|pass
+number_minmax.beak|example|min and max|pass
+opt_result.beak|example|propagation|pass
+parse_numbers.beak|example|parsing|pass
+records.beak|example|records|pass
+refine_arg.beak|example|valid passes|pass
+refine_arg.beak|example|negative traps|E615
+refine_len.beak|example|lengths hold|pass
+refine_len.beak|example|too long traps|E615
+refine_len.beak|example|wrong list length traps|E615
+refine_nested.beak|example|valid|pass
+refine_nested.beak|example|list element traps|E615
+refine_nested.beak|example|record field traps|E615
+refine_re.beak|example|matches|pass
+refine_re.beak|example|partial match is not enough|E615
+refine_return.beak|example|in range|pass
+refine_return.beak|example|out of range traps|E615
+regex_dialect.beak|example|full match|pass
+regex_dialect.beak|example|ascii classes|pass
+regex_dialect.beak|example|outside the dialect never matches|pass
+spec_pass.beak|spec|ranges hold|pass
+spec_pass.beak|spec|string lengths hold|pass
+spec_pass.beak|spec|patterns hold|pass
+spec_pass.beak|spec|record fields hold|pass
+spec_pass.beak|spec|maps have distinct keys|pass
+spec_pass.beak|spec|lists stay small|pass
+spec_shrink_enum.beak|spec|ops keep zero|E603 E601|op=Mul(0)
+spec_shrink_int.beak|spec|small numbers|E603 E601|n=10
+spec_shrink_list.beak|spec|short lists|E603 E601|xs=[0,0,0]
+spec_shrink_record.beak|spec|sum stays small|E603 E601|p=Pt{x:5,y:0}
+spec_shrink_str.beak|spec|short strings|E603 E601|s="aa"
+spec_trap.beak|spec|inverse is defined|E603 E612|n=0
+str_at_slice.beak|example|positions|pass
+str_functions.beak|example|functions|pass
+str_interp.beak|example|interpolation|pass
+str_len.beak|example|lengths|pass
+str_order.beak|example|ordinal order|pass
+str_text_form.beak|example|escapes|pass
+task_close_twice.beak|example|close twice|E616
+task_deadlock_recv.beak|example|deadlock|E604
+task_deadlock_send.beak|example|deadlock|E604
+task_fanin.beak|example|three workers|pass
+task_fifo.beak|example|order|pass
+task_schedule_dependent.beak|example|arrival order|E606
+task_select.beak|example|priority|pass
+task_send_closed.beak|example|send after close|E616
+task_structured.beak|example|structured|pass
+task_trap_inside.beak|example|trap in a task|E612
+task_wait.beak|example|values|pass

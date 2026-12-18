@@ -1,0 +1,17 @@
+module list_sort
+  intent "sort is ascending; sort_by is stable"
+
+type Item
+  key:Int
+  tag:Str
+
+example "sorting"
+  given items=Item[key,tag]
+    2,"a"
+    1,"b"
+    2,"c"
+    1,"d"
+  expect sort([3,-1,2])==[-1,2,3]
+  expect sort([2.5,-1.0])==[-1.0,2.5]
+  expect items|>sort_by(.key)|>map(.tag)==["b","d","a","c"]
+  expect sort([true,false])==[false,true]

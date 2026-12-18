@@ -1,0 +1,15 @@
+module str_functions
+  intent "String functions of the prelude"
+
+example "functions"
+  expect split("a,b,,c",",")==["a","b","","c"]
+  expect split("abc","")==["a","b","c"]
+  expect join(["a","b"],"-")=="a-b"
+  expect trim("  x y \n")=="x y"
+  expect trim("\u{a0}x")=="\u{a0}x"
+  expect lower("ÀBc")=="Àbc"
+  expect upper("straße")=="STRAßE"
+  expect starts_with("hello","he")
+  expect ends_with("hello","lo")
+  expect replace("a.b.c",".","/")=="a/b/c"
+  expect replace("abc","","x")=="abc"

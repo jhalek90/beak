@@ -1,0 +1,6 @@
+module spec_shrink_str
+  intent "A failing spec shrinks a string"
+
+spec "short strings"
+  forall s:Str
+  expect len(s)<2

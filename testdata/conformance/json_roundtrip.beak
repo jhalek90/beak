@@ -1,0 +1,21 @@
+module json_roundtrip
+  intent "decode(encode(x)) gives x back"
+
+enum Kind
+  |Plain
+  |Tagged(tag:Str,level:Int)
+
+type Item
+  kind:Kind
+  amounts:Map<Str,Dec>
+  big:Big
+  flags:List<Bool>
+
+fn back(x:Item)->Result<Item,Str>
+  intent "Encode then decode"
+  json.decode(json.encode(x))
+
+example "roundtrip"
+  given x=Item{kind:Tagged("t",2),amounts:{"a":1.50d,"b":-2d},big:123456789n*1000n,flags:[true,false]}
+  expect back(x)==Ok(x)
+  expect str(back(x)|>unwrap_or(x))==str(x)

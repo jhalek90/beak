@@ -1,0 +1,22 @@
+module lambdas
+  intent "Lambdas capture let bindings; named functions are values"
+
+fn adder(n:Int)->Fn(Int)->Int
+  intent "A function adding n"
+  x=>x+n
+
+fn twice(f:Fn(Int)->Int,x:Int)->Int
+  intent "Apply f two times"
+  f(f(x))
+
+fn inc(x:Int)->Int
+  intent "Add one"
+  x+1
+
+example "function values"
+  given add5=adder(5)
+  expect add5(1)==6
+  expect twice(add5,0)==10
+  expect twice(inc,0)==2
+  expect [1,2]|>map(inc)==[2,3]
+  expect [1,2]|>map(adder(10))==[11,12]

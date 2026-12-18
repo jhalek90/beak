@@ -1,0 +1,26 @@
+module refine_nested
+  intent "Refinements inside lists and record fields are checked"
+
+type Qty=Int{>=0}
+
+type Line
+  item:Str{len>=1}
+  qty:Qty
+
+fn qtys(xs:List<Int>)->List<Qty>
+  intent "As quantities"
+  xs
+
+fn line(item:Str,n:Int)->Line
+  intent "Build a line"
+  Line{item,qty:n}
+
+example "valid"
+  expect qtys([0,1])==[0,1]
+  expect line("a",2).qty==2
+
+example "list element traps"
+  expect qtys([1,-1])==[]
+
+example "record field traps"
+  expect line("a",-2).qty==0

@@ -1,0 +1,40 @@
+module control_flow
+  intent "if, while, for, break, continue and early return"
+
+fn collatz(n:Int{>=1})->Int
+  intent "Steps to reach 1"
+  var x=n
+  var steps=0
+  while x!=1
+    if x%2==0
+      x=x/2
+    else
+      x=3*x+1
+    steps=steps+1
+  steps
+
+fn odd_sum(xs:List<Int>)->Int
+  intent "Sum of odd elements before the first negative"
+  var total=0
+  for x in xs
+    if x<0
+      break
+    if x%2==0
+      continue
+    total=total+x
+  total
+
+fn sign(n:Int)->Str
+  intent "Early return"
+  if n<0
+    return "neg"
+  if n==0
+    return "zero"
+  "pos"
+
+example "loops"
+  expect collatz(6)==8
+  expect odd_sum([1,2,3,-1,5])==4
+  expect sign(-3)=="neg"
+  expect sign(0)=="zero"
+  expect sign(9)=="pos"

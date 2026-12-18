@@ -1,0 +1,28 @@
+module task_fifo
+  intent "A channel keeps send order; recv gives None after close"
+
+fn produce(ch:Chan<Int>,n:Int)!{task}
+  intent "Send 0..n then close"
+  for i in range(0,n)
+    send(ch,i)
+  close(ch)
+
+fn consume(n:Int)->List<Int>!{task}
+  intent "Receive everything through an unbuffered channel"
+  let ch:Chan<Int> =chan(0)
+  let _=spawn produce(ch,n)
+  var got:List<Int> =[]
+  for v in ch
+    got=got+[v]
+  got
+
+fn after_close()->List<Opt<Int>>!{task}
+  intent "Buffered values survive close, then None"
+  let ch:Chan<Int> =chan(2)
+  send(ch,7)
+  close(ch)
+  [recv(ch),recv(ch),recv(ch)]
+
+example "order"
+  expect consume(5)==[0,1,2,3,4]
+  expect after_close()==[Some(7),None,None]

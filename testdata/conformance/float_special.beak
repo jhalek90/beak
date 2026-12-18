@@ -1,0 +1,14 @@
+module float_special
+  intent "Float division by zero gives infinities and NaN, no trap"
+
+fn d(a:Float,b:Float)->Float
+  intent "Divide"
+  a/b
+
+example "infinities and NaN"
+  expect str(d(1.0,0.0))=="Inf"
+  expect str(d(-1.0,0.0))=="-Inf"
+  expect str(d(0.0,0.0))=="NaN"
+  expect d(0.0,0.0)!=d(0.0,0.0)
+  expect d(1.0,0.0)>1e308
+  expect str([d(1.0,0.0),1.5])=="[Inf,1.5]"

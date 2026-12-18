@@ -1,0 +1,21 @@
+module task_structured
+  intent "A function waits for the tasks it spawned before it returns"
+
+fn fill(ch:Chan<Int>)!{task}
+  intent "Send two values"
+  send(ch,1)
+  send(ch,2)
+
+fn start(ch:Chan<Int>)!{task}
+  intent "Spawn and return without wait"
+  let _=spawn fill(ch)
+
+fn run()->List<Opt<Int>>!{task}
+  intent "After start returns, both values are there"
+  let ch:Chan<Int> =chan(2)
+  start(ch)
+  close(ch)
+  [recv(ch),recv(ch),recv(ch)]
+
+example "structured"
+  expect run()==[Some(1),Some(2),None]

@@ -1,0 +1,12 @@
+module str_text_form
+  intent "The text form escapes strings inside collections"
+
+example "escapes"
+  given q="say \"hi\""
+  given nl="a\nb"
+  given br=r"{x}"
+  expect str([q])==r"""["say \"hi\""]"""
+  expect str([nl])==r"""["a\nb"]"""
+  expect str([br])==r"""["{{x}}"]"""
+  expect str(q)=="say \"hi\""
+  expect str(Some("a"))==r"""Some("a")"""

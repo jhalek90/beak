@@ -1,0 +1,18 @@
+module refine_arg
+  intent "A value flowing into a refined parameter is checked at run time"
+
+type Qty=Int{>=0}
+
+fn need(q:Qty)->Int
+  intent "Take a quantity"
+  q
+
+fn pass_on(n:Int)->Int
+  intent "Pass an unchecked Int"
+  need(n)
+
+example "valid passes"
+  expect pass_on(3)==3
+
+example "negative traps"
+  expect pass_on(-1)==0

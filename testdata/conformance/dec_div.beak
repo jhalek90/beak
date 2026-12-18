@@ -1,0 +1,12 @@
+module dec_div
+  intent "div rounds half to even at the given places"
+
+example "rounding"
+  expect str(div(1.00d,3.00d,2))=="0.33"
+  expect str(div(2.5d,1d,0))=="2"
+  expect str(div(3.5d,1d,0))=="4"
+  expect str(div(-2.5d,1d,0))=="-2"
+  expect str(div(1d,8d,2))=="0.12"
+  expect str(div(3d,8d,2))=="0.38"
+  expect str(div(10d,4d,3))=="2.500"
+  expect str(div(-1d,3d,4))=="-0.3333"

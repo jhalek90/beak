@@ -1,0 +1,35 @@
+module fake_fs_env_http
+  intent "fs is in memory, env is empty, http has no network"
+
+fn read(p:Str)->Result<Str,Str>!{fs.read}
+  intent "Read a file"
+  fs.read(p)
+
+fn write_read(p:Str,t:Str)->Result<Str,Str>!{fs}
+  intent "Write then read"
+  fs.write(p,t)?
+  fs.read(p)
+
+fn home()->Opt<Str>!{env}
+  intent "An environment variable"
+  env.get("HOME")
+
+fn fetch()->Bool!{http}
+  intent "Whether a request failed"
+  http.get("http://example.invalid/") is Err
+
+fn note(s:Str)->Int!{log}
+  intent "Log and go on"
+  log.info(s)
+  1
+
+example "defaults"
+  expect read("a.txt") is Err
+  expect write_read("b.txt","hi")==Ok("hi")
+  expect home()==None
+  expect fetch()
+  expect note("x")==1
+
+example "mem_fs"
+  given fs=mem_fs({"a.txt":"content"})
+  expect read("a.txt")==Ok("content")

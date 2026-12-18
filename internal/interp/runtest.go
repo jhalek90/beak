@@ -29,6 +29,11 @@ type Result struct {
 	Cases int    // specs: cases run
 	Seed  uint64 // specs: the seed
 	Diags []diag.Diagnostic
+	// Outcome is "pass", or the code of the first failure (E601, a trap code, E603, E606); for
+	// E603 Cause is the code of the failing line and Counterexample the shrunk input.
+	Outcome        string
+	Cause          string
+	Counterexample string
 }
 
 // Test runs every example and spec of a module.
@@ -136,8 +141,10 @@ func (p *Program) runLines(m *Module, lines []ast.Stmt, names []string, vals []V
 		if !ok {
 			d := diag.Diagnostic{Code: "E601", File: file, Pos: s.Span().Start, ID: ast.NodeBase(s).ID,
 				Msg: "expect failed: " + srcOf(m, ex.Cond), Expected: want, Got: got}
-			if got != "" {
+			if b, _ := ex.Cond.(*ast.Binary); got != "" && b.Op == "==" {
 				d.Msg += ": expected " + want + ", got " + got
+			} else if got != "" {
+				d.Msg += ": " + got + b.Op + want + " is false"
 			}
 			o.diags = append(o.diags, d)
 			if o.code == "" {
@@ -194,6 +201,13 @@ func (p *Program) example(m *Module, d *ast.ExampleDecl, name string, opt Option
 		}
 	}
 	res.Pass = len(res.Diags) == 0
+	res.Outcome = "pass"
+	if !res.Pass {
+		res.Outcome = res.Diags[0].Code
+		if len(res.Diags) > 1 && res.Diags[len(res.Diags)-1].Code == "E606" {
+			res.Outcome = "E606"
+		}
+	}
 	return res
 }
 
@@ -233,6 +247,7 @@ func (p *Program) spec(m *Module, d *ast.SpecDecl, name string, opt Options) Res
 				res.Diags = append(res.Diags, diag.Diagnostic{Code: "E603", File: res.File, Pos: g.Param.Sp.Start, ID: d.ID,
 					Msg: fmt.Sprintf("spec %q: cannot generate %s: %s (seed %d)", name, g.Param.Name, err, seed)})
 				res.Cases = c
+				res.Outcome = "E603"
 				return res
 			}
 			vals[i] = v
@@ -259,9 +274,11 @@ func (p *Program) spec(m *Module, d *ast.SpecDecl, name string, opt Options) Res
 			}
 		}
 		res.Diags = append(res.Diags, dg)
+		res.Outcome, res.Cause, res.Counterexample = "E603", first.Code, strings.Join(parts, " ")
 		return res
 	}
 	res.Pass = true
+	res.Outcome = "pass"
 	return res
 }
 

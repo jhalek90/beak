@@ -1,0 +1,12 @@
+module refine_return
+  intent "A returned value is checked against the refined return type"
+
+fn pct(n:Int)->Int{0..100}
+  intent "Clamp nothing; the check catches it"
+  n*10
+
+example "in range"
+  expect pct(10)==100
+
+example "out of range traps"
+  expect pct(11)==0

@@ -1,0 +1,13 @@
+module int_abs_overflow
+  intent "abs of the smallest Int traps"
+
+fn a(x:Int)->Int
+  intent "Absolute value"
+  abs(x)
+
+example "abs works"
+  expect a(-5)==5
+  expect a(5)==5
+
+example "abs of min traps"
+  expect a(-9_223_372_036_854_775_807-1)==0

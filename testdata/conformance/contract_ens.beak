@@ -1,0 +1,13 @@
+module contract_ens
+  intent "A failed ens traps with E614"
+
+fn inc(n:Int)->Int
+  intent "Should add one but does not for 7"
+  ens result>n
+  if n==7 then n else n+1
+
+example "valid"
+  expect inc(1)==2
+
+example "broken postcondition"
+  expect inc(7)==8

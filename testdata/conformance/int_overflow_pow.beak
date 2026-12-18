@@ -1,0 +1,14 @@
+module int_overflow_pow
+  intent "pow on Int traps on overflow"
+
+fn p(b:Int,e:Int{>=0})->Int
+  intent "Power"
+  pow(b,e)
+
+example "two to the 62"
+  expect p(2,62)==4_611_686_018_427_387_904
+  expect p(-2,63)==-9_223_372_036_854_775_807-1
+  expect p(7,0)==1
+
+example "two to the 63 traps"
+  expect p(2,63)==0

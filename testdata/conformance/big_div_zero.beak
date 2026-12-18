@@ -1,0 +1,9 @@
+module big_div_zero
+  intent "Big division by zero traps"
+
+fn d(a:Big,b:Big)->Big
+  intent "Divide"
+  a/b
+
+example "divide by zero"
+  expect d(1n,0n)==0n

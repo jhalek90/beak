@@ -1,0 +1,6 @@
+module spec_shrink_list
+  intent "A failing spec shrinks a list to the shortest failing one"
+
+spec "short lists"
+  forall xs:List<Int>
+  expect len(xs)<3

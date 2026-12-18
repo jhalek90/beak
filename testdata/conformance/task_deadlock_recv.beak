@@ -1,0 +1,10 @@
+module task_deadlock_recv
+  intent "A recv on an open empty channel with no sender is a deadlock"
+
+fn stuck()->Opt<Int>!{task}
+  intent "Nobody sends or closes"
+  let ch:Chan<Int> =chan(1)
+  recv(ch)
+
+example "deadlock"
+  expect stuck()==None

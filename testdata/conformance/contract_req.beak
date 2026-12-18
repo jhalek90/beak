@@ -1,0 +1,13 @@
+module contract_req
+  intent "A failed req traps with E613"
+
+fn half(n:Int)->Int
+  intent "Half of a non-negative number"
+  req n>=0
+  n/2
+
+example "valid"
+  expect half(4)==2
+
+example "caller breaks the contract"
+  expect half(-4)==-2

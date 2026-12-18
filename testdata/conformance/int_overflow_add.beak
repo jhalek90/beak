@@ -1,0 +1,12 @@
+module int_overflow_add
+  intent "Int addition traps on overflow"
+
+fn add(a:Int,b:Int)->Int
+  intent "Add"
+  a+b
+
+example "max plus zero is fine"
+  expect add(9_223_372_036_854_775_807,0)==9_223_372_036_854_775_807
+
+example "max plus one traps"
+  expect add(9_223_372_036_854_775_807,1)==0

@@ -1,0 +1,18 @@
+module enum_names
+  intent ".name, Type.all, is and the text form of cases"
+
+enum Step=Placed|Packed|Shipped
+
+enum Verdict
+  |Complete
+  |Missing(steps:List<Step>)
+
+example "names"
+  expect Step.all==[Placed,Packed,Shipped]
+  expect Step.all|>map(s=>s.name)==["Placed","Packed","Shipped"]
+  expect Missing([Shipped]).name=="Missing"
+  expect Missing([Shipped]) is Missing
+  expect not Complete is Missing
+  expect str(Missing([Placed,Shipped]))=="Missing([Placed,Shipped])"
+  expect str(Complete)=="Complete"
+  expect Placed<Shipped

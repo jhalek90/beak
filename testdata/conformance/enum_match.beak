@@ -1,0 +1,33 @@
+module enum_match
+  intent "match: payloads, guards, wildcards, several subjects, literal patterns"
+
+enum Shape
+  |Circle(r:Int)
+  |Rect(w:Int,h:Int)
+  |Empty
+
+fn area(s:Shape)->Int
+  intent "Area with pi taken as 3"
+  match s
+    Circle(r)->3*r*r
+    Rect(w,h) if w==h->w*w
+    Rect(w,h)->w*h
+    Empty->0
+
+fn label(n:Int,s:Str)->Str
+  intent "Literal patterns, first matching arm wins"
+  match n,s
+    0,_->"zero"
+    -1,_->"minus one"
+    _,"x"->"x"
+    _,_->"other"
+
+example "arms"
+  expect area(Circle(2))==12
+  expect area(Rect(3,3))==9
+  expect area(Rect(2,5))==10
+  expect area(Empty)==0
+  expect label(0,"x")=="zero"
+  expect label(-1,"y")=="minus one"
+  expect label(5,"x")=="x"
+  expect label(5,"y")=="other"

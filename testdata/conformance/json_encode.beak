@@ -1,0 +1,30 @@
+module json_encode
+  intent "json.encode of every kind of value"
+
+enum Color=Red|Green
+
+enum Shape
+  |Dot
+  |Box(w:Int,h:Int)
+
+type Row
+  id:Int
+  price:Dec
+  ratio:Float
+  name:Str
+  tags:List<Str>
+  color:Color
+  note:Opt<Str>
+
+example "encode"
+  given r=Row{id:1,price:12.50d,ratio:0.5,name:"a\"b",tags:["x"],color:Green,note:None}
+  expect json.encode(r)==r"""{"id":1,"price":12.50,"ratio":0.5,"name":"a\"b","tags":["x"],"color":"Green","note":null}"""
+  expect json.encode({"b":1,"a":2})==r"""{"a":2,"b":1}"""
+  expect json.encode({2:"x",1:"y"})==r"""[[1,"y"],[2,"x"]]"""
+  expect json.encode(Box(2,3))==r"""{"Box":[2,3]}"""
+  expect json.encode([Dot])==r"""["Dot"]"""
+  expect json.encode(Some(3))=="3"
+  expect json.encode(Ok(1))==r"""{"ok":1}"""
+  expect json.encode(1.0)=="1.0"
+  expect json.encode(())=="null"
+  expect json.encode("é<>")=="\"é<>\""

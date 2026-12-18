@@ -1,0 +1,20 @@
+module float_format
+  intent "Float text: shortest round trip, .0 for integral values, exponent forms"
+
+fn add(a:Float,b:Float)->Float
+  intent "Add"
+  a+b
+
+example "text forms"
+  expect str(1.0)=="1.0"
+  expect str(add(0.1,0.2))=="0.30000000000000004"
+  expect str(1e21)=="1e+21"
+  expect str(1e20)=="100000000000000000000.0"
+  expect str(1.5e300)=="1.5e+300"
+  expect str(1e-7)=="1e-7"
+  expect str(0.000001)=="0.000001"
+  expect str(1.25e-7)=="1.25e-7"
+  expect str(-2.5)=="-2.5"
+  expect str(123456.789)=="123456.789"
+  expect str(0.0)=="0.0"
+  expect str(-0.0)=="-0.0"

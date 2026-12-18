@@ -1,0 +1,31 @@
+module fake_db
+  intent "memdb lists known keys; insert, get, has and delete work in memory"
+
+type Note
+  text:Str
+
+fn store(key:Str,text:Str)->Result<Bool,Str>!{db}
+  intent "Insert and read back"
+  db.insert("notes",key,Note{text})?
+  let back:Opt<Note> =db.get("notes",key)?
+  Ok(back==Some(Note{text}))
+
+fn known(key:Str)->Result<Bool,Str>!{db.read}
+  intent "Is the key there"
+  db.has("notes",key)
+
+fn drop(key:Str)->Result<Bool,Str>!{db}
+  intent "Delete, then check"
+  db.delete("notes",key)?
+  db.has("notes",key)
+
+example "default is empty"
+  expect known("a")==Ok(false)
+
+example "memdb keys"
+  given db=memdb({"notes":["a"]})
+  expect known("a")==Ok(true)
+  expect known("b")==Ok(false)
+  expect store("b","hi")==Ok(true)
+  expect known("b")==Ok(true)
+  expect drop("a")==Ok(false)
