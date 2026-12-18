@@ -426,7 +426,17 @@ func (u *unifier) unify(a, b *Type) bool {
 	if a == b {
 		return true
 	}
-	if a.Kind == KErr || b.Kind == KErr || a.Kind == KNever || b.Kind == KNever {
+	if a.Kind == KErr || b.Kind == KErr {
+		// an earlier error: a variable takes the error type, so it is not reported again
+		if a.Kind == KVar {
+			a.V.ref = tErr
+		}
+		if b.Kind == KVar {
+			b.V.ref = tErr
+		}
+		return true
+	}
+	if a.Kind == KNever || b.Kind == KNever {
 		return true
 	}
 	if a.Kind == KVar {

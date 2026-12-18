@@ -238,7 +238,7 @@ func dedent(text string, n int) string {
 }
 
 // closest gives the candidate nearest to name by edit distance, if it is close enough to be a
-// typo (at most 2 edits, and fewer than half the letters).
+// typo (at most 2 edits, and at most one edit per 3 letters).
 func closest(name string, cands []string) string {
 	best, bestD := "", 3
 	cands = append([]string{}, cands...)
@@ -248,7 +248,7 @@ func closest(name string, cands []string) string {
 			continue
 		}
 		d := editDistance(name, c)
-		if d < bestD && d*2 < len(name)+1 {
+		if d < bestD && d*3 <= len(name) {
 			best, bestD = c, d
 		}
 	}
