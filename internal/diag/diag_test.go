@@ -41,11 +41,26 @@ func TestCodes(t *testing.T) {
 		if !code.MatchString(in.Code) || in.Title == "" || in.Checked == "" {
 			t.Errorf("bad entry %+v", in)
 		}
-		if (in.Checked == "M1a" || in.Checked == "M1b" || in.Checked == "M2a") && in.Explain == "" {
-			t.Errorf("%s is checked but has no explanation", in.Code)
+		// beak explain covers every code: an explanation and a wrong and a right example
+		if in.Explain == "" || in.Wrong == "" || in.Right == "" {
+			t.Errorf("%s has no explanation or no wrong and right example", in.Code)
 		}
-		if in.Checked == "M2a" && (in.Wrong == "" || in.Right == "") {
-			t.Errorf("%s is checked but has no wrong and right example", in.Code)
+	}
+}
+
+func TestPhase(t *testing.T) {
+	for code, want := range map[string]int{"E107": 0, "E202": 0, "E402": 0, "E301": 1, "W305": 1,
+		"E401": 2, "E404": 2, "E215": 3, "E219": 3, "E801": 0} {
+		if got := Phase(code); got != want {
+			t.Errorf("Phase(%s)=%d, want %d", code, got, want)
 		}
+	}
+	l := List{}
+	l.Add(Diagnostic{Code: "E401", Pos: Pos{Off: 1}})
+	l.Add(Diagnostic{Code: "E301", Pos: Pos{Off: 5}})
+	l.Add(Diagnostic{Code: "E202", Pos: Pos{Off: 9}})
+	l.Sort()
+	if l.Items[0].Code != "E202" || l.Items[1].Code != "E301" || l.Items[2].Code != "E401" {
+		t.Errorf("order by phase: %v", l.Items)
 	}
 }
