@@ -6,7 +6,7 @@ Beak does not aim to replace those languages. It aims to replace how agents writ
 
 ## Status
 
-Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a and M1b): a lexer and parser in Go with `beak check`, which reports **syntax errors only**, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`) and a first `beak edit` that changes code by node id. There is no type checker, interpreter or code generator yet. Each spec section says whether it is decided, proposed or open.
+Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b and M2a): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors and **name and type errors** (generics, refinement types, match exhaustiveness) with suggested fixes ([docs/types.md](docs/types.md)). Effects and contracts (M2b), the interpreter and the code generators are not built yet. Each spec section says whether it is decided, proposed or open.
 
 ## Build and try it
 
@@ -17,6 +17,7 @@ go build -o bin/beak ./cmd/beak        # bin/beak.exe on Windows
 bin/beak check examples/*.beak         # 0 errors, exit code 0
 bin/beak check --json examples         # diagnostics as JSON lines (a directory is searched)
 bin/beak check --dump-ast examples/plan.beak
+bin/beak check --dump-types examples/retry.beak   # inferred types and runtime refinement checks
 bin/beak explain E107                  # what an error code means, with an example
 bin/beak help                          # commands and help topics; beak help cheatsheet
 ```
@@ -27,6 +28,13 @@ bin/beak help                          # commands and help topics; beak help che
 ```
 E106 src/plan.beak:6:12 comparisons do not chain; join them with 'and'
 {"code":"E106","file":"src/plan.beak","at":"6:12","msg":"comparisons do not chain; join them with 'and'","got":"<"}
+```
+
+In a project with an id sidecar, type errors point at node ids and carry fixes that `beak edit`
+applies as they are:
+
+```
+{"code":"E211","file":"src/steps.beak","at":"#i","msg":"match is not exhaustive: no arm for Packed, Shipped","expected":"Packed | Shipped","fix":[{"op":"insert_after","id":"j","text":"Packed->()\nShipped->()"}],"sum":"316020dd"}
 ```
 
 ### Format, ids and edits
@@ -68,10 +76,11 @@ Tests: `go test ./...`. Architecture and how to add an error code: [docs/archite
 | `docs/cheatsheet.md` | The one-page sheet that teaches Beak to an agent |
 | `docs/decisions.md` | Approved design decisions and why |
 | `docs/experiments/` | The syntax experiment and a temporary grammar checker |
-| `examples/` | Complete example programs (they parse; nothing compiles them yet) |
+| `examples/` | Complete example programs (they parse and type-check; nothing runs them yet) |
 | `cmd/beak/` | The `beak` command |
-| `internal/` | Toolchain packages: `lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit` |
-| `testdata/` | Golden tests for the lexer, parser and formatter |
+| `internal/` | Toolchain packages: `lexer`, `parser`, `ast`, `diag`, `help`, `format`, `ids`, `edit`, `types` |
+| `testdata/` | Golden tests for the lexer, parser, formatter and type checker |
+| `docs/types.md` | The typing rules, inference, refinement checks and the prelude |
 | `docs/format.md`, `docs/ids.md`, `docs/edit-protocol.md` | The canonical format, node ids and the sidecar, edits by id |
 | `dist/` | Generated builds, committed (empty for now) |
 | `CLAUDE.md` | Rules for AI agents working on this repo |
