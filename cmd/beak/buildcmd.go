@@ -29,10 +29,11 @@ Nothing is written unless everything passes. The output goes to dist/ next to be
 dist/ in the current directory outside a project (--out DIR changes it). The package is the
 project name, else the name of the first directory given (--package NAME changes it).
 dist/python/ holds the package, beak_rt.py, tests/ (one unittest test per example and spec, with
-the specs' generated cases embedded), README.md and pyproject.toml. beak.toml [build]
+the specs' generated cases embedded), README.md and pyproject.toml; dist/go/ holds a Go module
+(go.mod, one package per Beak module with its go tests, the runtime package beakrt/, main.go). beak.toml [build]
 contracts=false leaves out req, ens and refinement checks (D10).
 
-  --target T     python (implemented), go, csharp (not implemented yet), or all implemented targets
+  --target T     python, go (implemented), csharp (not implemented yet), or all implemented targets
   --check        compare instead of writing; exit 1 when dist/ is stale (for CI)
   --dump-ir      print the IR of the given files and stop
   --no-test      skip running the examples and specs first
@@ -286,15 +287,22 @@ func diffFiles(dir, pkg string, files []emit.File) []string {
 	return out
 }
 
-// extraFiles lists files in the generated package directory and in tests/ that the build did
-// not produce.
+// extraFiles lists files in the generated package directories (the package, tests/, and every
+// directory the build writes to, such as Go's per-module packages) that the build did not
+// produce.
 func extraFiles(dir, pkg string, files []emit.File) []string {
 	want := map[string]bool{}
+	subs := []string{pkg, "tests"}
+	seen := map[string]bool{pkg: true, "tests": true}
 	for _, f := range files {
 		want[f.Path] = true
+		if d, _, ok := strings.Cut(f.Path, "/"); ok && !seen[d] {
+			seen[d] = true
+			subs = append(subs, d)
+		}
 	}
 	var out []string
-	for _, sub := range []string{pkg, "tests"} {
+	for _, sub := range subs {
 		entries, err := os.ReadDir(filepath.Join(dir, sub))
 		if err != nil {
 			continue
@@ -312,7 +320,7 @@ func extraFiles(dir, pkg string, files []emit.File) []string {
 	return out
 }
 
-const conformanceUsage = `Usage: beak conformance [--target python] [--dir DIR] [--filter TEXT] [--out DIR] [--verbose]
+const conformanceUsage = `Usage: beak conformance [--target python|go] [--dir DIR] [--filter TEXT] [--out DIR] [--verbose]
 
 Build every program of the conformance suite (default dir: testdata/conformance) for the target,
 run its examples with the target toolchain and compare each outcome with manifest.txt
@@ -373,7 +381,7 @@ func conformanceCmd(args []string, stdout, stderr io.Writer) int {
 	rep, err := conform.Run(t, conform.Options{Dir: dir, Out: out, Filter: filter, Version: Version})
 	if err != nil {
 		var nf *os.PathError
-		if errors.As(err, &nf) || strings.Contains(err.Error(), "no Python") {
+		if errors.As(err, &nf) || strings.Contains(err.Error(), "no Python") || strings.Contains(err.Error(), "no Go toolchain") {
 			fmt.Fprintf(stderr, "beak conformance: %v\n", err)
 			return exitEnv
 		}

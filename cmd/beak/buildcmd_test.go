@@ -8,16 +8,18 @@ import (
 )
 
 func TestBuildCommand(t *testing.T) {
-	// the committed dist/python is the build of examples/ and must be up to date
-	code, out, errOut := runBeak("build", "../../examples", "--target", "python", "--check", "--out", "../../dist", "--no-test")
-	if code != exitOK || !strings.Contains(out, "up to date") {
-		t.Fatalf("build --check of the committed dist: exit %d\n%s%s", code, out, errOut)
+	// the committed dist/python and dist/go are the build of examples/ and must be up to date
+	for _, target := range []string{"python", "go", "all"} {
+		code, out, errOut := runBeak("build", "../../examples", "--target", target, "--check", "--out", "../../dist", "--no-test")
+		if code != exitOK || !strings.Contains(out, "up to date") {
+			t.Fatalf("build --target %s --check of the committed dist: exit %d\n%s%s", target, code, out, errOut)
+		}
 	}
-	code, out, _ = runBeak("build", "--dump-ir", "../../examples/plan.beak")
+	code, out, errOut := runBeak("build", "--dump-ir", "../../examples/plan.beak")
 	if code != exitOK || !strings.HasPrefix(out, "module plan ") {
 		t.Fatalf("--dump-ir: exit %d\n%s", code, out)
 	}
-	for _, target := range []string{"go", "csharp"} {
+	for _, target := range []string{"csharp"} {
 		code, _, errOut := runBeak("build", "../../examples", "--target", target, "--no-test", "--out", t.TempDir())
 		if code != exitUsage || !strings.Contains(errOut, "not implemented yet") {
 			t.Errorf("--target %s: exit %d, %s", target, code, errOut)
@@ -30,6 +32,9 @@ func TestBuildCommand(t *testing.T) {
 	code, out, errOut = runBeak("build", "../../examples", "--target", "all", "--out", dir)
 	if code != exitOK {
 		t.Fatalf("build: exit %d\n%s%s", code, out, errOut)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "go", "plan", "plan.go")); err != nil {
+		t.Errorf("--target all wrote no Go: %v", err)
 	}
 	plan := filepath.Join(dir, "python", "examples", "plan.py")
 	data, err := os.ReadFile(plan)

@@ -11,16 +11,63 @@ import (
 
 	"github.com/jhalek90/beak/internal/conform"
 	"github.com/jhalek90/beak/internal/emit"
+	"github.com/jhalek90/beak/internal/emit/golang"
 	"github.com/jhalek90/beak/internal/emit/python"
 	"github.com/jhalek90/beak/internal/interp"
 	"github.com/jhalek90/beak/internal/ir"
 	"github.com/jhalek90/beak/internal/types"
 )
 
-// testTarget is beak test --target python: emit the checked files into a temporary directory,
-// run the generated unittest tests with Python and print the summary beak test prints.
-func testTarget(all, mine []*types.Info, errors int, opt interp.Options, jsonOut bool, stdout, stderr io.Writer) int {
-	e := &python.Emitter{}
+// targetResult is one generated test's result, whichever target ran it.
+type targetResult struct {
+	Kind, File, Name, Outcome, Cause string
+	Detail                           []string
+}
+
+// testRunner is a target that can run its generated tests.
+type testRunner interface {
+	emit.Emitter
+	Toolchain() (string, error)
+	runTests(dir string) ([]targetResult, error)
+}
+
+type pythonTests struct{ *python.Emitter }
+
+func (p pythonTests) runTests(dir string) ([]targetResult, error) {
+	rs, err := p.RunTests(dir)
+	var out []targetResult
+	for _, r := range rs {
+		out = append(out, targetResult{Kind: r.Kind, File: r.File, Name: r.Name, Outcome: r.Outcome, Cause: r.Cause, Detail: r.Detail})
+	}
+	return out, err
+}
+
+type goTests struct{ *golang.Emitter }
+
+func (g goTests) runTests(dir string) ([]targetResult, error) {
+	rs, err := g.RunTests(dir)
+	var out []targetResult
+	for _, r := range rs {
+		code, cause, _ := strings.Cut(r.Outcome, " ")
+		var detail []string
+		for _, l := range strings.Split(r.Detail, "\n") {
+			if strings.TrimSpace(l) != "" {
+				detail = append(detail, l)
+			}
+		}
+		out = append(out, targetResult{Kind: r.Kind, File: r.File, Name: r.Name, Outcome: code, Cause: cause, Detail: detail})
+	}
+	return out, err
+}
+
+// testTarget is beak test --target python|go: emit the checked files into a temporary
+// directory, run the generated tests with the target toolchain (unittest, go test) and print the
+// summary beak test prints.
+func testTarget(target string, all, mine []*types.Info, errors int, opt interp.Options, jsonOut bool, stdout, stderr io.Writer) int {
+	var e testRunner = pythonTests{&python.Emitter{}}
+	if target == "go" {
+		e = goTests{&golang.Emitter{}}
+	}
 	ver, err := e.Toolchain()
 	if err != nil {
 		fmt.Fprintf(stderr, "beak test: %v\n", err)
@@ -35,11 +82,11 @@ func testTarget(all, mine []*types.Info, errors int, opt interp.Options, jsonOut
 	cfg := emit.Config{Package: "beak_test", Version: Version, Specs: specs}
 	files, err := e.Emit(prog, cfg)
 	if err != nil {
-		fmt.Fprintf(stderr, "beak test: python: %v\n", err)
+		fmt.Fprintf(stderr, "beak test: %s: %v\n", target, err)
 		return exitInternal
 	}
 	files = append(files, e.Runtime(cfg)...)
-	dir, err := os.MkdirTemp("", "beak-test-python-")
+	dir, err := os.MkdirTemp("", "beak-test-"+target+"-")
 	if err != nil {
 		fmt.Fprintf(stderr, "beak test: %v\n", err)
 		return exitEnv
@@ -53,12 +100,12 @@ func testTarget(all, mine []*types.Info, errors int, opt interp.Options, jsonOut
 		os.Setenv("BEAK_SCHEDULES", strconv.Itoa(opt.Schedules))
 		defer os.Unsetenv("BEAK_SCHEDULES")
 	}
-	results, err := e.RunTests(dir)
+	results, err := e.runTests(dir)
 	if err != nil {
 		fmt.Fprintf(stderr, "beak test: %v\n", err)
 		return exitInternal
 	}
-	byFile := map[string][]python.TestResult{}
+	byFile := map[string][]targetResult{}
 	for _, r := range results {
 		if opt.Filter != "" && !strings.Contains(r.Name, opt.Filter) {
 			continue
@@ -86,7 +133,7 @@ func testTarget(all, mine []*types.Info, errors int, opt interp.Options, jsonOut
 					if r.Cause != "" {
 						head += " (" + r.Cause + ")"
 					}
-					fmt.Fprintf(stdout, "%s: %s %s %q failed on python:\n", info.File.Name, head, r.Kind, r.Name)
+					fmt.Fprintf(stdout, "%s: %s %s %q failed on %s:\n", info.File.Name, head, r.Kind, r.Name, target)
 					for _, d := range r.Detail {
 						fmt.Fprintf(stdout, "  %s\n", d)
 					}
@@ -114,8 +161,8 @@ func testTarget(all, mine []*types.Info, errors int, opt interp.Options, jsonOut
 		}
 	}
 	if !jsonOut {
-		fmt.Fprintf(stderr, "beak test --target python (python %s): %d example(s), %d spec(s), %d failed, %d check error(s)\n",
-			ver, examples, nspecs, failed, errors)
+		fmt.Fprintf(stderr, "beak test --target %s (%s %s): %d example(s), %d spec(s), %d failed, %d check error(s)\n",
+			target, target, ver, examples, nspecs, failed, errors)
 	}
 	switch {
 	case internal:
