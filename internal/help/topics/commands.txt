@@ -1,12 +1,11 @@
 Beak commands
 
-Working now (M1a, M1b):
-  beak check [PATH...] [--json] [--dump-ast]
-      Parse every .beak file (src/ by default; a directory is searched for .beak files) and
-      print syntax errors. Only syntax is checked so far: no names, types, effects or contracts.
-      For a file in a project it also reports a stale (E501) or corrupt (E505) id sidecar,
-      and a missing one as warning W509 (the exit code is not affected).
-      --json prints one JSON object per diagnostic. --dump-ast prints each file's syntax tree.
+Working now (M1a to M3):  beak check [PATH...] [--json] [--dump-ast] [--dump-types]
+      Check every .beak file (src/ by default; a directory is searched): syntax, names and
+      types, effects, contracts and the static checks of examples and specs. For a file in a
+      project it also reports a stale (E501) or corrupt (E505) id sidecar, and a missing one as
+      warning W509. --json prints one JSON object per diagnostic.
+
   beak fmt [PATH...] [--check] [--stdout]
       Rewrite files in the canonical format and re-attach their ids. --check lists files that
       are not canonical (exit 1); --stdout prints the formatted text and writes nothing.
@@ -18,11 +17,17 @@ Working now (M1a, M1b):
       (W508), update .beak/ids/ and print a report.
   beak edit [FILE|-]     apply a JSON batch of edits by id (replace, insert_before,
                          insert_after, delete); see beak help edit
+  beak test [PATH...] [--json] [--filter TEXT] [--seed N] [--cases N] [--schedules N]
+      Check, then run every example and spec on the reference interpreter with fakes
+      (docs/semantics.md). Failures: E601 expect, E603 spec counterexample (shrunk, with the
+      seed), E606 schedule-dependent result, trap codes E604 and E611 to E617.
+  beak run FILE FN [ARG...]
+      Call one function with Beak-literal arguments and print the text form of its result.
   beak explain CODE      what a diagnostic code means, with a tiny example
   beak help [TOPIC]      this help; topics are listed by `beak help`
   beak --version         the toolchain version
 
-Planned: new, test, build, bench, merge (see spec.md section 12).
+Planned: new, build, bench, merge (see spec.md section 12).
 
 Exit codes: 0 ok, 1 the program has errors, 2 usage error, 3 an edit was rejected, 4 a file
 cannot be read or written, 5 internal error (a bug in beak).

@@ -11,5 +11,9 @@ Beak examples and specs
 Tables build record lists in given and expect lines: `given evs=Event[order,at]` followed by
 indented rows `"A-1",10`. Example and spec names are unique per file (E207); forall parameters
 need a generator (no Fn, Chan or Task: E219), and generated values satisfy their refinements.
-Effects need no declaration here: fakes serve them. Running them (beak test) arrives in M3. See
-spec.md section 10 and docs/effects.md section 7.
+Effects need no declaration here: fakes serve them (db empty, clock 0, random seed 0, env empty,
+fs in memory, log captured, http always Err; given clock=fixed_clock(100) replaces one).
+`beak test` runs them: a false expect is E601, a trap reports its code (E611 to E617, E604), a
+spec failure is E603 with the shrunk input and the seed (--seed N repeats it), and an example
+whose result depends on the task schedule is E606. See spec.md section 10, docs/effects.md
+section 7 and docs/semantics.md.

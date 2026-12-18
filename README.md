@@ -6,7 +6,7 @@ Beak does not aim to replace those languages. It aims to replace how agents writ
 
 ## Status
 
-Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b, M2a and M2b): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors, **name and type errors** (generics, refinement types, match exhaustiveness; [docs/types.md](docs/types.md)) and **effect and contract errors** (undeclared or unused effects, module `needs` caps, impure or always-false contracts, task and channel rules; [docs/effects.md](docs/effects.md)) with suggested fixes. `beak show --effects` prints what each function and module may touch. Every error code is in [docs/errors.md](docs/errors.md). The interpreter and the code generators are not built yet. Each spec section says whether it is decided, proposed or open.
+Early design. There is a spec ([spec.md](spec.md), v0.2), a formal grammar ([docs/grammar.md](docs/grammar.md)), a one-page cheat sheet ([docs/cheatsheet.md](docs/cheatsheet.md)), example programs ([examples/](examples/)) and the first part of the toolchain (milestones M1a, M1b, M2a, M2b and M3): a lexer and parser in Go, the canonical formatter `beak fmt`, node ids in a committed sidecar (`beak show --ids`, `beak sync`), a first `beak edit` that changes code by node id, and `beak check`, which reports syntax errors, **name and type errors** (generics, refinement types, match exhaustiveness; [docs/types.md](docs/types.md)) and **effect and contract errors** (undeclared or unused effects, module `needs` caps, impure or always-false contracts, task and channel rules; [docs/effects.md](docs/effects.md)) with suggested fixes. `beak show --effects` prints what each function and module may touch. Every error code is in [docs/errors.md](docs/errors.md). The reference interpreter runs examples and specs: `beak test` (fakes for every effect, a deterministic task scheduler, spec generators with shrinking; [docs/semantics.md](docs/semantics.md)) and `beak run` to call one function, checked against a conformance suite of 77 programs ([docs/conformance.md](docs/conformance.md)) that the future emitters must also pass. The code generators are not built yet. Each spec section says whether it is decided, proposed or open.
 
 ## Build and try it
 
@@ -19,6 +19,8 @@ bin/beak check --json examples         # diagnostics as JSON lines (a directory 
 bin/beak check --dump-ast examples/plan.beak
 bin/beak check --dump-types examples/retry.beak   # inferred types and runtime refinement checks
 bin/beak show --effects examples/ingest.beak      # each function's effects, the module's inferred effects
+bin/beak test examples                 # run every example and spec on the reference interpreter
+bin/beak run examples/retry.beak backoff "Policy{max_attempts:3,base_ms:100,cap_ms:1000}" 3
 bin/beak explain E107                  # what an error code means, with an example
 bin/beak help                          # commands and help topics; beak help cheatsheet
 ```

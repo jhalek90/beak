@@ -1,16 +1,16 @@
-# Toolchain architecture (M1a, M1b, M2a, M2b)
+# Toolchain architecture (M1a, M1b, M2a, M2b, M3)
 
 The `beak` toolchain is written in Go, standard library only. In milestone M1a it reads `.beak`
 files, builds a syntax tree and reports syntax errors as data. M1b adds the canonical formatter,
 the node-id sidecar and edits by id. M2a adds name resolution and type checking, M2b effects,
-contract rules and the static checks of examples and specs; the interpreter (M3) follows
-(spec.md section 18).
+contract rules and the static checks of examples and specs, M3 the reference interpreter and
+`beak test` (spec.md section 18).
 
 ## Packages
 
 | package | job |
 |---|---|
-| `cmd/beak` | the CLI: `check`, `fmt`, `show`, `sync`, `edit`, `explain`, `help`, `--version`; argument handling and exit codes |
+| `cmd/beak` | the CLI: `check`, `fmt`, `show`, `sync`, `edit`, `test`, `run`, `explain`, `help`, `--version`; argument handling and exit codes |
 | `internal/lexer` | source text to tokens: layout tokens, literals, string parts, attached notes |
 | `internal/parser` | tokens to an `ast.File`, with error recovery; never panics |
 | `internal/ast` | node types, spans, id slots, notes; `Dump` prints the stable S-expression form |
@@ -20,6 +20,7 @@ contract rules and the static checks of examples and specs; the interpreter (M3)
 | `internal/ids` | id-bearing nodes, the `.beak/ids/` sidecar, re-attaching ids (`sync`), the edit view (docs/ids.md) |
 | `internal/edit` | edit batches by id: replace, insert, delete (docs/edit-protocol.md) |
 | `internal/types` | name resolution, type inference, refinements, exhaustiveness, E2xx with fixes; the prelude table (docs/types.md); effects (E3xx, W305), contract rules (E401, E404) and `show --effects` (docs/effects.md) |
+| `internal/interp` | the reference interpreter (docs/semantics.md): values, the prelude, fakes, the task scheduler, JSON, refinement checks; `Program.Test` runs examples and specs (generators, shrinking, E601 to E617) |
 
 ## Data flow
 
@@ -44,7 +45,25 @@ file bytes
   -> types.EffectsOf      declared and used effects per function, the module's inferred
                           effects                                            (beak show --effects)
   -> types.Dump           definitions, bindings and checks as text           (--dump-types)
+
+[]*types.Info (no errors)
+  -> interp.NewProgram    modules with their functions and uses
+  -> Program.Test         per example: run the lines in a fresh interpreter (schedule 0, then
+                          1..S-1 when tasks were used: E606); per spec: generate, run, shrink
+                          (E603)                                              (beak test)
+  -> Program.RunLines     the value of a given line                          (beak run)
 ```
+
+**Interpreter.** A tree walker over the checked AST: `eval` for expressions (with the runtime
+refinement check of `Info.Checks` after each marked expression), `exec` for statements returning a
+control code (return, break, continue); `?` and a `return` inside an expression-position block
+unwind with a panic caught at the function call. Traps are `*interp.Trap` panics carrying the code,
+the node and the innermost line node (for its id). Values are Go types: `int64`, `*big.Int`,
+`float64`, `Dec`, `string`, `bool`, `Unit`, `*List`, `*Map` (sorted keys), `*Record`, `*Case`,
+`*Func`, `*Chan`, `*Task`. Tasks run on goroutines that hand control to each other explicitly
+(only one runs at a time), so the scheduler of docs/semantics.md section 6 is exact. Prelude
+functions are one switch (`builtins.go`), overloads chosen by the runtime type of the first
+argument.
 
 **Type checker.** `types.Check` takes every module of a run at once: it declares all types,
 enums and functions, resolves `use` lines, then signatures, then bodies, so modules may refer to
@@ -154,5 +173,8 @@ exactly the effects it declares, and a property test (`cmd/beak`, `TestE301FixPr
 adds an undeclared effect to a function in many ways and checks that the E301 fix, applied
 through `beak edit`, leaves a clean file. `docs/errors.md` is generated from the code table
 (`go test ./internal/diag -update`) and `TestErrorsDoc` fails when it drifts. `-update` rewrites
-goldens.
-Fuzzing (`FuzzParse`, `FuzzFormat`, `FuzzSync`, `FuzzCheck`) and benchmarks: see CLAUDE.md.
+goldens. M3 adds: interpreter unit tests (Float text, Dec rounding, SplitMix64 outputs, text
+form, regex dialect, spec seeds and shrinking), a check that every example passes, the
+conformance suite against its manifest (`testdata/conformance`, docs/conformance.md) run twice
+for determinism, and CLI tests for `beak test` and `beak run`.
+Fuzzing (`FuzzParse`, `FuzzFormat`, `FuzzSync`, `FuzzCheck`, `FuzzRun`) and benchmarks: see CLAUDE.md.

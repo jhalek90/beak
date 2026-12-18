@@ -4,7 +4,9 @@ Beak is a design-stage project. The toolchain so far reads, writes and checks Be
 (milestones M1a, M1b, M2a and M2b: lexer, parser, the canonical formatter `beak fmt`, the id
 sidecar with `beak show --ids` and `beak sync`, a first `beak edit`, and `beak check` with name
 resolution, type checking, effects, contract rules and the static checks of examples and specs,
-`beak show --effects`, `beak explain`, `beak help`). This document is the source of truth for
+`beak show --effects`, `beak explain`, `beak help`) and runs it (M3: the reference interpreter,
+`beak test` with fakes, generators and shrinking, `beak run`, and the conformance suite; runtime
+rules in [docs/semantics.md](docs/semantics.md)). This document is the source of truth for
 the language and the toolchain. The repo is public: the spec, examples and benchmarks use synthetic
 data and invented names only.
 
@@ -217,7 +219,9 @@ Status: decided (D4, D6, D7, D9, D10); a few grammar details are marked proposed
 ## 7. Types and values
 
 Status: decided (D3, D10). Checked by the M2a type checker; the typing rules, the inference
-algorithm and the prelude signatures are written out in [docs/types.md](docs/types.md).
+algorithm and the prelude signatures are written out in [docs/types.md](docs/types.md). The
+runtime behavior (number rules, text form, traps) is implemented by the M3 interpreter and fixed
+in detail in [docs/semantics.md](docs/semantics.md) sections 2 to 5.
 
 ### 7.1 Numbers
 
@@ -326,8 +330,9 @@ and what counts as a use are in [docs/effects.md](docs/effects.md).
 
 Status: decided (D1, D10). The static rules (channel element types, `task` effects, spawned
 effects `E304`, no `var` in lambdas or spawn arguments `E214`) are checked since M2b
-([docs/effects.md](docs/effects.md) section 6); scheduling, waiting and deadlock (`E604`) are
-runtime semantics of the interpreter (M3).
+([docs/effects.md](docs/effects.md) section 6); scheduling, waiting, deadlock (`E604`) and the
+schedule check (`E606`) are implemented by the M3 interpreter, whose exact scheduling order is
+[docs/semantics.md](docs/semantics.md) section 6.
 
 One model: lightweight **tasks** that communicate over typed **channels**, with no shared mutable
 state.
@@ -362,8 +367,9 @@ state.
 ## 10. Contracts, refinements, examples and specs
 
 Status: decided (D8, D10). Static checks since M2a and M2b (contract rules E401 to E404, example
-and spec checks; [docs/effects.md](docs/effects.md) sections 5 and 7); running examples and specs
-is M3.
+and spec checks; [docs/effects.md](docs/effects.md) sections 5 and 7); examples and specs run
+with `beak test` since M3 (fakes, generators, shrinking: [docs/semantics.md](docs/semantics.md)
+sections 7, 8, 11 and 12).
 
 ### 10.1 Contracts
 
@@ -426,7 +432,8 @@ fake: a `given` whose name is an effect module installs that fake.
 
 Status: proposed (the catalog is open). Small on purpose; no `use` needed. The checked signatures
 are one embedded table, `internal/types/prelude.txt`, summarized in [docs/types.md](docs/types.md)
-section 7.
+section 7. The M3 interpreter implements every function of the table; their exact runtime
+behavior is in [docs/semantics.md](docs/semantics.md).
 
 - **Lists**: `len count filter map fold sum min max sort sort_by group_by distinct first last at
   slice range reverse any all find flat_map join`. `min`, `max`, `first`, `last`, `at`, `find` give
@@ -449,7 +456,8 @@ contracts, the static checks of examples and specs; `--json`, `--dump-ast`, `--d
 `beak fmt` (`--check`, `--stdout`), `beak show` (`--ids`, `--node`, `--effects`, `--json` with
 `--effects`), `beak sync` (`--json`),
 `beak edit` (`replace`, `insert_before`, `insert_after`, `delete`; it prints the edited file's
-type diagnostics after its reply), `beak explain`, `beak help` and
+type diagnostics after its reply), `beak test` (M3: `--json`, `--filter`, `--seed`, `--cases`,
+`--schedules`), `beak run` (M3), `beak explain`, `beak help` and
 `beak --version`; the other commands exit with code 2 and say they are not implemented yet.
 
 One binary, `beak`. Diagnostics go to standard output, one per line: compact text by default
@@ -471,7 +479,8 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 |---|---|---|
 | `beak new NAME [--targets go,python,csharp]` | create `NAME/` with `beak.toml`, `src/NAME.beak` (module head and one example), `.beak/ids/`, an empty `dist/` and a `.gitignore` | 0, 2 (bad name), 4 (exists) |
 | `beak check [PATH...]` | parse, resolve names, type-check (refinements, exhaustiveness), check effects and contracts, and check that the sidecar matches; no formatting requirement | 0, 1, 4 |
-| `beak test [PATH...] [--filter TEXT] [--seed N] [--cases N]` | `check`, then run every example and spec on the reference interpreter with fakes | 0, 1, 4 |
+| `beak test [PATH...] [--filter TEXT] [--seed N] [--cases N] [--schedules N] [--json]` | `check`, then run every example and spec on the reference interpreter with fakes ([docs/semantics.md](docs/semantics.md)); prints diagnostics, one line per file and a total (`--json`: diagnostics and one result object per example or spec) | 0, 1, 4 |
+| `beak run FILE FN [ARG...]` | (proposed, M3) check FILE and call `FN` with Beak-literal arguments on the interpreter with the default fakes; print the text form of the result (and captured log lines) | 0, 1, 2, 4 |
 | `beak build [--target go\|python\|csharp\|all] [--check] [--verify]` | `check` and `test`, then emit `dist/<target>/` for the targets in `beak.toml` (or the one named). Writes nothing unless all pass. `--check` compares instead of writing. `--verify` also runs the emitted tests with the target's own toolchain | 0, 1, 4 |
 | `beak fmt [PATH...] [--check] [--stdout]` | rewrite files to the canonical form and re-attach ids (`sync`) of files inside a project. `--check` lists files that would change; `--stdout` prints the formatted text | 0, 1 (parse error or difference), 4 |
 | `beak edit [FILE\|-]` | apply one edit batch (section 5.4) atomically and print the JSON reply and the file's diagnostics (JSON) | 0 (applied, clean), 1 (applied, diagnostics), 2, 3, 4 |
@@ -484,9 +493,9 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 
 ## 13. Errors as data
 
-Status: proposed (P4 is decided). Implemented (M1a, M1b, M2a, M2b): the diagnostic format, the
+Status: proposed (P4 is decided). Implemented (M1a, M1b, M2a, M2b, M3): the diagnostic format, the
 text and `--json` forms, all E1xx, E2xx, E3xx and E4xx codes with W221, W222 and W305, E501, E502,
-E504, E505, E506, W508, W509, E801, E803 and E804; `beak explain` knows every code below, each with
+E504, E505, E506, W508, W509, E801, E803 and E804, and (by `beak test`, M3) all E6xx codes; `beak explain` knows every code below, each with
 an explanation and a wrong and a right example, and says which milestone checks it. The full
 catalog is [docs/errors.md](docs/errors.md), generated from the code table. `beak check` reports a
 file's diagnostics in checking order (syntax; names and types; effects; contracts; examples and
@@ -564,7 +573,8 @@ Status: decided (the pipeline shape; source maps and the LLM-assisted pass by D1
 
 Source → lexer and parser (grammar.md) → AST with ids from the sidecar → name resolution → type
 check (refinements, exhaustiveness) → effect check → contract rules → lowering to the **IR** →
-reference interpreter or per-target emitter.
+reference interpreter or per-target emitter. (M3: the interpreter runs the checked tree and the
+checker's types directly; there is no separate IR yet, open item 41.)
 
 **The IR** is target-neutral, typed and small. Every IR node keeps the source node id, so diagnostics
 and target errors can point back to Beak (source maps). Lowering removes all sugar:
@@ -663,8 +673,12 @@ Status: proposed.
   (E401, E404), the task and channel rules, spec and example checks, `beak show --effects`, the
   error catalog ([docs/effects.md](docs/effects.md), [docs/errors.md](docs/errors.md)); every
   example checks with zero diagnostics.
-- **M3**: IR, reference interpreter, `beak test` (examples, specs, fakes, seeded scheduler), first
-  benchmark tasks.
+- **M3** (done): reference interpreter (`internal/interp`, running the checked tree; no separate
+  IR yet), `beak test` (examples, specs with generators and shrinking, fakes, the seeded
+  scheduler, E601 to E617), `beak run`, the conformance suite (`testdata/conformance`, 77
+  programs and a manifest; [docs/conformance.md](docs/conformance.md)) and the runtime rules
+  ([docs/semantics.md](docs/semantics.md)); every example passes `beak test`. The benchmark tasks
+  move to M8.
 - **M4**: Python emitter and prelude. **M5**: Go emitter. **M6**: C# emitter; conformance suite
   passing on all three.
 - **M7**: the rest of `beak edit` (`append`, `move`, `rename`), `beak merge`, cheat-sheet
@@ -832,3 +846,40 @@ behavior described here until the owner decides; details in [docs/effects.md](do
 40. **Returning a `Task`.** A function may return the `Task<T>` it spawned; since it waits for its
     tasks before it returns (D10), the task has finished and `wait` on it gives the value at once.
     The checker allows it. Proposed: keep.
+
+Found while building the M3 interpreter and `beak test` (2026-12-18). The interpreter implements
+the behavior described here until the owner decides; details in
+[docs/semantics.md](docs/semantics.md):
+
+41. **No separate IR yet.** The interpreter runs the checked syntax tree with the checker's types
+    and runtime-check marks (section 14 describes an IR). Proposed: introduce the IR with the
+    first emitter (M4), when the lowering has a second user, and keep the interpreter on the tree
+    until then.
+42. **`random.int(from,to)`** draws from `[from,to)` like `range` (`from + next() mod (to-from)`,
+    SplitMix64), and gives `from` without drawing when `to<=from`. Proposed: keep; a trap code
+    for an empty range would be a new E6xx code.
+43. **`lower`, `upper` and `trim` are ASCII-only.** Full Unicode case mapping differs between
+    targets (`upper("straße")` is `STRASSE` in Python and `STRAßE` in Go). Proposed: keep ASCII
+    for v1; a Unicode variant needs pinned tables.
+44. **A regex outside the portable dialect never matches** (`matches` gives `false`; a `re`
+    refinement then always fails). Proposed: a check error for literal patterns outside the
+    dialect (a new E2xx code) in M4.
+45. **Dec equality is by value**: `1.0d==1.00d`, and as map keys they are one key (the stored
+    spelling stays). Spec 7.1 says only that a Dec keeps its scale for printing. Proposed: keep.
+46. **JSON mapping.** Payload-free cases are `"Name"`, cases with fields `{"Name":[...]}`, `Opt`
+    is the value or `null`, `Result` is `{"ok":..}`/`{"err":..}`, maps with non-`Str` keys are
+    arrays of pairs, NaN and infinities are `null`; decode ignores unknown members and treats a
+    missing `Opt` field as `None`. Proposed: keep for v1.
+47. **Specs run under schedule 0 only**; `E606` (several schedules) applies to examples. A spec
+    that uses tasks would multiply its cases by the schedules. Proposed: keep.
+48. **Fake store details.** `db.insert` replaces an existing value; a key listed by `memdb` exists
+    but holds no value, so `db.get` on it is `Err`; `http.get` is always `Err`. Proposed: keep;
+    `memdb` with values would need a new signature.
+49. **Float details** the spec leaves open: `-0.0` prints as `-0.0`; `%` on Float is `fmod`; sorting,
+    map keys and `min`/`max` over lists use a total order with NaN last, while `<` stays IEEE.
+    Proposed: keep.
+50. **`beak run FILE FN ARG...`** is a new command (debugging aid, not in the command list D10
+    approved). Proposed: keep it as a proposed command.
+51. **Trap locations.** A trap points at the failing expression's position and at the id of the
+    innermost line-level node (expressions have no ids); a trap inside a task points into the
+    task's code. Proposed: keep.
