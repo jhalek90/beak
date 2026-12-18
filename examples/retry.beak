@@ -1,0 +1,62 @@
+module retry
+  intent "Retry with capped exponential backoff, as a pure state machine"
+  needs none
+
+type Policy
+  max_attempts:Int{1..30}
+  base_ms:Int{1..60_000}
+  cap_ms:Int{>=1}
+
+enum State
+  |Ready(attempt:Int{>=1})
+  |Waiting(attempt:Int{>=1},delay_ms:Int{>=0})
+  |Succeeded(attempts:Int{>=1})
+  |GaveUp(attempts:Int{>=1})
+
+enum Signal=Success|Failure|TimerFired
+
+fn backoff(p:Policy,attempt:Int{1..30})->Int{>=0}
+  intent "Delay before the next try: base doubled per attempt, capped"
+  ens result<=p.cap_ms
+  -- the refinements keep base_ms*2^29 inside Int, so this cannot overflow
+  min(p.cap_ms,p.base_ms*pow(2,attempt-1))
+
+fn step(p:Policy,state:State,signal:Signal)->Result<State,Str>
+  intent "One transition; an unexpected signal is an error"
+  match state,signal
+    Ready(a),Success->Ok(Succeeded(a))
+    -- the guarded arm must stay above the plain Failure arm
+    Ready(a),Failure if a>=p.max_attempts->Ok(GaveUp(a))
+    Ready(a),Failure->Ok(Waiting(a,backoff(p,a)))
+    Waiting(a,_),TimerFired->Ok(Ready(a+1))
+    _,_->Err("bad signal {signal.name} in state {state.name}")
+
+fn run(p:Policy,signals:List<Signal>)->Result<State,Str>
+  intent "Start at Ready(1) and apply signals, stopping at the first error"
+  var state=Ready(1)
+  for s in signals
+    state=step(p,state,s)?
+  Ok(state)
+
+fn total_wait(p:Policy,attempts:Int{1..30})->Int{>=0}
+  intent "Sum of all delays before the given attempt"
+  range(1,attempts)|>map(a=>backoff(p,a))|>sum
+
+example "succeeds on the third try"
+  given p=Policy{max_attempts:3,base_ms:100,cap_ms:1000}
+  expect run(p,[Failure,TimerFired,Failure,TimerFired,Success])==Ok(Succeeded(3))
+  expect backoff(p,3)==400
+  expect total_wait(p,3)==300
+
+example "gives up after the last attempt"
+  given p=Policy{max_attempts:2,base_ms:100,cap_ms:150}
+  expect run(p,[Failure,TimerFired,Failure])==Ok(GaveUp(2))
+  expect backoff(p,2)==150
+
+example "success while waiting is an error"
+  given p=Policy{max_attempts:3,base_ms:100,cap_ms:1000}
+  expect run(p,[Failure,Success])==Err("bad signal Success in state Waiting")
+
+spec "backoff never exceeds the cap"
+  forall p:Policy,attempt:Int{1..30}
+  expect backoff(p,attempt)<=p.cap_ms

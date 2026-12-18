@@ -1,0 +1,70 @@
+module fanout
+  intent "Score sensor batches on a fixed pool of worker tasks and merge the results"
+  needs task
+
+type Batch
+  sensor:Str{len>=1}
+  values:List<Int>
+
+type Score
+  sensor:Str
+  total:Int
+  peak:Int
+
+fn score(b:Batch)->Score
+  intent "Sum and maximum of one batch; an empty batch scores zero"
+  Score{sensor:b.sensor,total:sum(b.values),peak:unwrap_or(max(b.values),0)}
+
+fn worker(jobs:Chan<Batch>,out:Chan<Score>)!{task}
+  intent "Score batches until the job channel is closed"
+  for b in jobs
+    send(out,score(b))
+
+fn score_all(batches:List<Batch>,workers:Int{1..64})->List<Score>!{task}
+  intent "Fan batches out to the pool, fan scores back in, sorted by sensor"
+  ens len(result)==len(batches)
+  -- both channels hold every batch, so no send ever blocks
+  let jobs:Chan<Batch> =chan(len(batches))
+  let out:Chan<Score> =chan(len(batches))
+  for b in batches
+    send(jobs,b)
+  close(jobs)
+  let pool=range(0,workers)|>map(_=>spawn worker(jobs,out))
+  for t in pool
+    wait(t)
+  close(out)
+  var scores:List<Score> =[]
+  for s in out
+    scores=scores+[s]
+  scores|>sort_by(.sensor)
+
+fn first_or_stop(data:Chan<Score>,stop:Chan<Unit>)->Opt<Score>!{task}
+  intent "Take the next score, unless a stop signal is already waiting"
+  select
+    _=recv(stop)->None
+    s=recv(data)->s
+
+fn stop_with_data_waiting()->Opt<Score>!{task}
+  intent "Both channels are ready; select takes the first ready arm in source order"
+  let data:Chan<Score> =chan(1)
+  let stop:Chan<Unit> =chan(1)
+  send(data,Score{sensor:"s1",total:1,peak:1})
+  send(stop,())
+  first_or_stop(data,stop)
+
+example "three batches on two workers"
+  given batches=Batch[sensor,values]
+    "s2",[4,1]
+    "s1",[2,2,2]
+    "s3",[]
+  expect score_all(batches,2)==Score[sensor,total,peak]
+    "s1",6,2
+    "s2",5,4
+    "s3",0,0
+
+example "stop wins over data"
+  expect stop_with_data_waiting()==None
+
+spec "one score per batch whatever the pool size"
+  forall batches:List<Batch>,workers:Int{1..8}
+  expect len(score_all(batches,workers))==len(batches)
