@@ -1,5 +1,6 @@
-// Command beak is the Beak toolchain. In milestone M1a it parses .beak files and reports syntax
-// errors (beak check), explains error codes and prints help pages.
+// Command beak is the Beak toolchain. So far (milestones M1a and M1b) it parses .beak files and
+// reports syntax errors (beak check), formats them (beak fmt, beak show), keeps their node ids in
+// the .beak/ids sidecar (beak sync, beak show --ids), explains error codes and prints help pages.
 package main
 
 import (
@@ -17,7 +18,7 @@ import (
 )
 
 // Version is the toolchain version.
-const Version = "0.0.0-m1a"
+const Version = "0.0.0-m1b"
 
 // Exit codes (spec.md section 12).
 const (
@@ -47,7 +48,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "--version", "-version", "version":
 		fmt.Fprintln(stdout, "beak", Version)
 		return exitOK
-	case "new", "test", "build", "fmt", "edit", "show", "sync", "bench", "merge":
+	case "fmt":
+		return fmtCmd(args[1:], stdout, stderr)
+	case "show":
+		return showCmd(args[1:], stdout, stderr)
+	case "sync":
+		return syncCmd(args[1:], stdout, stderr)
+	case "new", "test", "build", "edit", "bench", "merge":
 		fmt.Fprintf(stderr, "beak %s is not implemented yet (see spec.md section 18 for the milestones)\n", args[0])
 		return exitUsage
 	}
@@ -57,7 +64,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 
 const usage = `Usage: beak COMMAND [ARGS]
 
-  check [PATH...] [--json] [--dump-ast]   report syntax errors (M1a: syntax only)
+  check [PATH...] [--json] [--dump-ast]   report syntax errors and stale id sidecars
+  fmt [PATH...] [--check] [--stdout]      rewrite files in canonical form and sync their ids
+  show PATH [--ids] [--node ID]           print the canonical text, or the edit view with ids
+  sync [PATH...] [--json]                 re-attach ids after text edits; update .beak/ids
   explain CODE                            explain a diagnostic code
   help [TOPIC]                            help pages
   --version                               print the version
@@ -66,8 +76,9 @@ const usage = `Usage: beak COMMAND [ARGS]
 const checkUsage = `Usage: beak check [PATH...] [--json] [--dump-ast]
 
 Parse every .beak file in the given files and directories (default: src/) and print diagnostics,
-one per line. In this version (M1a) only syntax is checked: no names, types, effects or
-contracts yet.
+one per line. In this version only syntax is checked (no names, types, effects or contracts
+yet), plus, for a file inside a project (a beak.toml above it), that its id sidecar in .beak/ids/
+is present and matches the file (E505, E501: run beak sync).
 
   --json       print each diagnostic as one JSON object per line
   --dump-ast   print each file's syntax tree (an S-expression) before its diagnostics
@@ -131,6 +142,16 @@ func check(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		errors += dl.Errors()
+		if dl.Errors() == 0 {
+			if d := sidecarCheck(name, tree, string(src)); d != nil {
+				if jsonOut {
+					fmt.Fprintln(stdout, d.JSON())
+				} else {
+					fmt.Fprintln(stdout, d.Text())
+				}
+				errors++
+			}
+		}
 		if dl.Truncated {
 			truncated++
 			fmt.Fprintf(stderr, "beak check: %s: stopped after %d errors\n", name, diag.MaxErrors)
@@ -197,7 +218,7 @@ func explain(args []string, stdout, stderr io.Writer) int {
 	if in.Explain != "" {
 		fmt.Fprintf(stdout, "\n%s\n", in.Explain)
 	}
-	if in.Checked != "M1a" {
+	if !implemented[in.Checked] {
 		fmt.Fprintf(stdout, "\nNot checked yet: planned for milestone %s.\n", in.Checked)
 	}
 	if in.Wrong != "" {
@@ -208,6 +229,9 @@ func explain(args []string, stdout, stderr io.Writer) int {
 	}
 	return exitOK
 }
+
+// implemented lists the milestones whose checks the toolchain runs.
+var implemented = map[string]bool{"M1a": true, "M1b": true}
 
 func indent(s string) string {
 	return "  " + strings.ReplaceAll(s, "\n", "\n  ")

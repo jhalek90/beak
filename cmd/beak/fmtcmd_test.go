@@ -1,0 +1,159 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// project makes a temporary Beak project with one source file and returns its paths.
+func project(t *testing.T, src string) (dir, file, sidecar string) {
+	t.Helper()
+	dir = t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "beak.toml"), []byte("[project]\nname = \"shop\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	file = filepath.Join(dir, "src", "shop.beak")
+	if err := os.WriteFile(file, []byte(src), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return dir, file, filepath.Join(dir, ".beak", "ids", "src", "shop.beak.ids")
+}
+
+const shop = `module shop
+  intent "Synthetic module for the CLI tests"
+
+fn total(qs : List<Int>) -> Int
+  intent "Sum"
+  let n = qs |> sum
+  n
+`
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return strings.ReplaceAll(string(b), "\r\n", "\n")
+}
+
+// TestFmtShowSync walks the whole flow: fmt rewrites and creates the sidecar, show --ids prints
+// the edit view, a hand edit makes the ids stale, sync re-attaches them.
+func TestFmtShowSync(t *testing.T) {
+	_, file, sidecar := project(t, shop)
+
+	if code, _, errOut := runBeak("fmt", "--check", file); code != exitProblems {
+		t.Fatalf("fmt --check on a non-canonical file: exit %d (%s)", code, errOut)
+	}
+	if code, out, _ := runBeak("fmt", "--stdout", file); code != exitOK || !strings.Contains(out, "fn total(qs:List<Int>)->Int\n") {
+		t.Fatalf("fmt --stdout: exit %d\n%s", code, out)
+	}
+	if readFile(t, file) != shop {
+		t.Fatal("fmt --stdout wrote the file")
+	}
+	if code, _, errOut := runBeak("fmt", file); code != exitOK {
+		t.Fatalf("fmt: exit %d (%s)", code, errOut)
+	}
+	text := readFile(t, file)
+	if !strings.Contains(text, "  let n=qs|>sum\n") {
+		t.Fatalf("not formatted:\n%s", text)
+	}
+	first := readFile(t, sidecar)
+	if !strings.HasPrefix(first, "beak-ids 1\nsum ") {
+		t.Fatalf("sidecar:\n%s", first)
+	}
+	if code, _, _ := runBeak("check", file); code != exitOK {
+		t.Errorf("check after fmt: exit %d", code)
+	}
+
+	code, view, _ := runBeak("show", "--ids", file)
+	if code != exitOK || !strings.HasPrefix(view, "-- src/shop.beak sum ") || !strings.Contains(view, "  let n=qs|>sum #3\n") {
+		t.Fatalf("show --ids: exit %d\n%s", code, view)
+	}
+	if code, out, _ := runBeak("show", file, "--node", "#2"); code != exitOK || !strings.HasSuffix(out, "fn total(qs:List<Int>)->Int #2\n  intent \"Sum\"\n  let n=qs|>sum #3\n  n #4\n") {
+		t.Errorf("show --node: exit %d\n%s", code, out)
+	}
+	if code, out, _ := runBeak("show", file, "--node", "zz"); code != exitUsage || !strings.HasPrefix(out, "E502 ") {
+		t.Errorf("unknown id: exit %d %s", code, out)
+	}
+
+	// a hand edit: a new statement before the let, and the last line changed
+	edited := strings.Replace(text, "  let n=qs|>sum\n  n\n", "  let m=len(qs)\n  let n=qs|>sum\n  n+m\n", 1)
+	if err := os.WriteFile(file, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runBeak("show", "--ids", file); code != exitProblems || !strings.HasPrefix(out, "E501 ") {
+		t.Fatalf("stale ids: exit %d %s", code, out)
+	}
+	if code, out, _ := runBeak("check", "--json", file); code != exitProblems || !strings.Contains(out, `"code":"E501"`) {
+		t.Errorf("check with stale ids: exit %d %s", code, out)
+	}
+	code, out, _ := runBeak("sync", "--json", file)
+	if code != exitOK {
+		t.Fatalf("sync: exit %d %s", code, out)
+	}
+	var rep struct {
+		Unchanged  int
+		Reattached []struct{ ID, How string }
+		New        []struct{ ID, Kind, Name string }
+		Lost       []struct{ ID string }
+	}
+	if err := json.Unmarshal([]byte(out), &rep); err != nil {
+		t.Fatalf("sync --json: %v\n%s", err, out)
+	}
+	if len(rep.New) != 1 || rep.New[0].ID != "5" || rep.New[0].Name != "m" || len(rep.Lost) != 0 {
+		t.Errorf("sync report: %s", out)
+	}
+	if code, view, _ = runBeak("show", "--ids", file); code != exitOK || !strings.Contains(view, "  let m=len(qs) #5\n  let n=qs|>sum #3\n  n+m #4\n") {
+		t.Errorf("show --ids after sync: exit %d\n%s", code, view)
+	}
+
+	// a second sync changes nothing, byte for byte
+	before := readFile(t, sidecar)
+	if code, out, _ := runBeak("sync", file); code != exitOK || !strings.Contains(out, "0 re-attached, 0 new, 0 lost") {
+		t.Errorf("second sync: exit %d %s", code, out)
+	}
+	if readFile(t, sidecar) != before {
+		t.Error("second sync changed the sidecar")
+	}
+
+	// deleting a statement retires its id with W508
+	if err := os.WriteFile(file, []byte(strings.Replace(edited, "  let m=len(qs)\n", "", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runBeak("fmt", file); code != exitOK || !strings.Contains(out, "W508 src/shop.beak:1:1 #5 ") {
+		t.Errorf("fmt after a deletion: exit %d %s", code, out)
+	}
+}
+
+func TestSidecarCorrupt(t *testing.T) {
+	_, file, sidecar := project(t, shop)
+	if code, _, _ := runBeak("show", "--ids", file); code != exitProblems {
+		t.Errorf("show --ids without a sidecar: exit %d", code)
+	}
+	if code, out, _ := runBeak("check", file); code != exitProblems || !strings.HasPrefix(out, "E505 ") {
+		t.Errorf("check without a sidecar: exit %d %s", code, out)
+	}
+	if code, _, _ := runBeak("sync", file); code != exitOK {
+		t.Fatal("sync failed")
+	}
+	if err := os.WriteFile(sidecar, []byte("beak-ids 1\nsum nothex\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, _ := runBeak("sync", file); code != exitProblems || !strings.HasPrefix(out, "E505 ") {
+		t.Errorf("sync with a corrupt sidecar: exit %d %s", code, out)
+	}
+}
+
+func TestFmtSyntaxError(t *testing.T) {
+	_, file, _ := project(t, "module shop\n  intent \"x\"\n\nfn f(\n")
+	if code, out, _ := runBeak("fmt", file); code != exitProblems || !strings.HasPrefix(out, "E1") {
+		t.Errorf("fmt on a broken file: exit %d %s", code, out)
+	}
+}
