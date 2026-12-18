@@ -1,7 +1,8 @@
 # Beak specification (v0.2)
 
-Beak is a design-stage project. The toolchain so far is a syntax checker (milestone M1a: lexer,
-parser, `beak check` for syntax only, `beak explain`, `beak help`). This document is the source of truth for
+Beak is a design-stage project. The toolchain so far reads and writes Beak text (milestones M1a and
+M1b: lexer, parser, `beak check` for syntax only, the canonical formatter `beak fmt`, the id sidecar
+with `beak show --ids` and `beak sync`, a first `beak edit`, `beak explain`, `beak help`). This document is the source of truth for
 the language and the toolchain. The repo is public: the spec, examples and benchmarks use synthetic
 data and invented names only.
 
@@ -122,32 +123,38 @@ spec), each record field and enum case, each `req` and `ens` line, each statemen
 `match` and `select` arm, each `given`, `expect` and `forall` line, and each table row. Notes
 (`--`) have no id; they belong to the next node (D7) and move with it.
 
-### 5.3 Sidecar format (proposed)
+### 5.3 Sidecar format (proposed; implemented in M1b, details in [docs/ids.md](docs/ids.md))
 
-One text file per source file, `.beak/ids/src/plan.beak.ids`:
+One text file per source file, `.beak/ids/src/plan.beak.ids` (the path relative to the directory
+holding `beak.toml`; a file outside a project has no sidecar):
 
 ```
 beak-ids 1
 sum 3f9a1c07
 next 2c
 1 0 module 5d1e
-2 1 fn 0b7a
+2 1 fn 0b7a plan
 3 1.0 ens 9e44
-4 1.1 let 71c2
+4 1.1 let 71c2 changes
 ```
 
-After the three header lines, each row is `<id> <path> <kind> <fp>`: the node's structural path
-(child indexes from the file root, dot-separated), its kind, and a 4-hex-digit fingerprint of its
-first line in canonical form. `sum` is the first 8 hex digits of the SHA-256 of the canonical file
-bytes. Rows are sorted by path.
+After the three header lines, each row is `<id> <path> <kind> <fp> [<name>]`: the node's
+structural path (child indexes from the file root counting only id-bearing nodes, dot-separated),
+its kind, a 4-hex-digit fingerprint of its first line in canonical form (SHA-256, indentation
+removed) and, optionally, the name the node defines or binds (added in M1b, open item 14). `sum` is
+the first 8 hex digits of the SHA-256 of the canonical file bytes. Rows are sorted by path.
 
 **Re-attaching** (`beak sync`, and `beak fmt` which runs it): each node of the new text takes the id
 of the old row that matches, tried in this order: same path, kind and fingerprint; same kind and
-fingerprint anywhere (a move); same path and kind (edited in place). Unmatched new nodes get fresh
-ids; unmatched old ids are retired (never reused) and reported as `W508`.
+fingerprint anywhere (a move) when unambiguous; same kind and name anywhere when unambiguous; under
+a parent that kept its id, the same kind at the same place between the matched siblings (edited in
+place). Unmatched new nodes get fresh ids; unmatched old ids are retired (never reused) and reported
+as `W508`.
 
 ### 5.4 Edit batches (proposed)
 
+M1b implements `replace`, `insert_before`, `insert_after` and `delete`; the exact contract is in
+[docs/edit-protocol.md](docs/edit-protocol.md). `append`, `move` and `rename` follow in M7.
 `beak edit` reads one JSON batch:
 
 ```json
@@ -169,7 +176,8 @@ ids; unmatched old ids are retired (never reused) and reported as `W508`.
 - `text` is Beak source for one or more nodes, written at indentation 0; the tool re-indents it,
   parses it and formats it. All ops refer to ids in the base version named by `sum`.
 - A batch is atomic: if any op fails, or the result does not parse, nothing is written.
-- The reply is JSON: the new `sum`, and `new_ids` mapping each op's index to the ids it created.
+- The reply is JSON: the new `sum`, `new_ids` mapping each op's index to the ids it created, and
+  `lost`, the ids the batch retired.
   Diagnostics of the edited file (type errors and so on) follow as in section 13; they do not undo
   the edit.
 
@@ -189,7 +197,8 @@ Status: decided (D4, D6, D7, D9, D10); a few grammar details are marked proposed
 - **Canonical tight format** (D6): one statement per line, 2-space indentation, no optional
   spaces, a long pipeline continues on the next line with `|>` at +2, an enum with payloads has one
   case per line with a leading `|`. `beak fmt` and every write by the toolchain produce exactly this
-  form; two spellings of one program MUST NOT both be canonical. Exact rules: grammar section 2.7.
+  form; two spellings of one program MUST NOT both be canonical. Exact rules: grammar section 2.7
+  and [docs/format.md](docs/format.md) (open item 13 lists the choices the formatter keeps).
 - **Comments** (D7): there are no prose, block or doc comments. `intent "..."` strings describe
   modules and functions; `intent` is required on a module and on every function whose name does
   not start with `_` (D10, `E220`). Agent notes are one line each, start with `--`, attach to the
@@ -418,7 +427,9 @@ Status: proposed (the catalog is open). Small on purpose; no `use` needed.
 ## 12. Toolchain commands
 
 Status: decided (the command list, plus `beak merge` by D10); flags proposed. Implemented so far
-(M1a): `beak check` (syntax only, with `--json` and `--dump-ast`), `beak explain`, `beak help` and
+(M1a, M1b): `beak check` (syntax only, plus the sidecar check; `--json`, `--dump-ast`), `beak fmt`
+(`--check`, `--stdout`), `beak show` (`--ids`, `--node`; not `--effects`), `beak sync` (`--json`),
+`beak edit` (`replace`, `insert_before`, `insert_after`, `delete`), `beak explain`, `beak help` and
 `beak --version`; the other commands exit with code 2 and say they are not implemented yet.
 
 One binary, `beak`. Diagnostics go to standard output, one per line: compact text by default
@@ -442,10 +453,10 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 | `beak check [PATH...]` | parse, resolve names, type-check (refinements, exhaustiveness), check effects and contracts, and check that the sidecar matches; no formatting requirement | 0, 1, 4 |
 | `beak test [PATH...] [--filter TEXT] [--seed N] [--cases N]` | `check`, then run every example and spec on the reference interpreter with fakes | 0, 1, 4 |
 | `beak build [--target go\|python\|csharp\|all] [--check] [--verify]` | `check` and `test`, then emit `dist/<target>/` for the targets in `beak.toml` (or the one named). Writes nothing unless all pass. `--check` compares instead of writing. `--verify` also runs the emitted tests with the target's own toolchain | 0, 1, 4 |
-| `beak fmt [PATH...] [--check]` | rewrite files to the canonical form and re-attach ids (`sync`). `--check` lists files that would change | 0, 1 (parse error or difference) |
-| `beak edit [FILE\|-]` | apply one edit batch (section 5.4) atomically and print the JSON reply and the file's diagnostics | 0 (applied, clean), 1 (applied, diagnostics), 2, 3 |
+| `beak fmt [PATH...] [--check] [--stdout]` | rewrite files to the canonical form and re-attach ids (`sync`) of files inside a project. `--check` lists files that would change; `--stdout` prints the formatted text | 0, 1 (parse error or difference), 4 |
+| `beak edit [FILE\|-]` | apply one edit batch (section 5.4) atomically and print the JSON reply and the file's diagnostics (JSON) | 0 (applied, clean), 1 (applied, diagnostics), 2, 3, 4 |
 | `beak show [PATH] [--ids] [--node ID] [--effects]` | print the canonical text, or with `--ids` the edit view; the first line is a note `-- src/plan.beak sum 3f9a1c07`. `--node` prints one node and its children. `--effects` prints each function's effects and the module's inferred `needs` | 0, 1, 2 (unknown id) |
-| `beak sync [PATH...]` | re-attach ids after direct text edits (section 5.3) and update the sidecar; lost ids are `W508` | 0, 1 |
+| `beak sync [PATH...] [--json]` | re-attach ids after direct text edits (section 5.3), update the sidecar and print a report (moved, re-attached, new, lost); lost ids are `W508`. It does not rewrite the source | 0, 1, 4 |
 | `beak explain CODE` | the meaning of a diagnostic code: cause, a minimal wrong and right example, the usual fix | 0, 2 |
 | `beak help [TOPIC]` | without a topic, the topic list; `beak help cheatsheet` prints the cheat sheet; other topics: syntax, types, effects, tasks, contracts, examples, edit, errors, commands | 0, 2 |
 | `beak bench [TASK...] [--target T]` | run the benchmark suite (section 16) and print a JSON report of tokens, rounds and pass rates | 0, 1, 4 |
@@ -453,9 +464,9 @@ One binary, `beak`. Diagnostics go to standard output, one per line: compact tex
 
 ## 13. Errors as data
 
-Status: proposed (P4 is decided). Implemented (M1a): the diagnostic format, the text and `--json`
-forms, and all E1xx codes; `beak explain` knows every code below and says which milestone will
-check it.
+Status: proposed (P4 is decided). Implemented (M1a, M1b): the diagnostic format, the text and
+`--json` forms, all E1xx codes, and E501, E502, E504, E505, E506 and W508; `beak explain` knows
+every code below and says which milestone will check it.
 
 Each diagnostic is one JSON object (with `--json`, one per line):
 
@@ -613,14 +624,18 @@ Status: proposed.
   `beak sync`). Done when every file in `examples/` parses and formats to itself. Split in two:
   **M1a** (done): lexer, parser, AST with a stable dump, structured syntax errors (E1xx),
   `beak check` (syntax only), `beak explain`, `beak help`; every example parses with zero errors.
-  **M1b**: canonical formatter, id sidecar, `beak fmt`, `beak show`, `beak sync`.
+  **M1b** (done): canonical formatter (docs/format.md), id sidecar (docs/ids.md), `beak fmt`,
+  `beak show [--ids] [--node]`, `beak sync`, the E5xx codes, and a first `beak edit` with
+  `replace`, `insert_before`, `insert_after` and `delete` (docs/edit-protocol.md); every example
+  formats to itself.
 - **M2**: name resolution, type checker (refinements, exhaustiveness), effects, contract rules,
   errors as data, `beak check`, `beak explain`.
 - **M3**: IR, reference interpreter, `beak test` (examples, specs, fakes, seeded scheduler), first
   benchmark tasks.
 - **M4**: Python emitter and prelude. **M5**: Go emitter. **M6**: C# emitter; conformance suite
   passing on all three.
-- **M7**: `beak edit`, `beak merge`, `beak help`, cheat-sheet teaching-cost measurement.
+- **M7**: the rest of `beak edit` (`append`, `move`, `rename`), `beak merge`, cheat-sheet
+  teaching-cost measurement.
 - **M8**: full benchmark run against plain Go, Python and C#; write up the results.
 - **M9**: interop (calling target libraries and being called by them), more targets.
 
@@ -659,3 +674,39 @@ described here until the owner decides:
     string is taken as written, with no dedent (only a newline right after the opening is dropped).
 11. **Name spelling errors.** A lower-case name containing an upper-case letter (`fooBar`) and an
     UpperCase name containing `_` are reported as `E107`; no separate code exists.
+
+Found while building the M1b formatter and sidecar (2026-12-17). The toolchain implements the
+behavior described here until the owner decides:
+
+12. **Line width.** The format has no line-width limit (grammar section 2.7): records, calls, lists
+    and lambdas stay on one line however long. Proposed: keep it for v1 (agents read tokens, not
+    columns); add a width rule only if long lines turn out to hurt agents.
+13. **Choices the formatter keeps.** The tree records some author choices, and the formatter keeps
+    them: redundant parentheses (`(a)+1`), field shorthand (`Report{order}` versus
+    `Report{order:order}`), qualified or bare case names, number spelling (`1_000`, `0x1F`) and
+    string escapes. So two spellings of one program can both be canonical, which D6 forbids by the
+    letter. Proposed: accept these for v1 (they are visible, deliberate choices, and changing them
+    would need name resolution for the case names); normalize parentheses and shorthand later if
+    wanted. Lambdas are normalized: one parameter without parentheses.
+14. **Name column in the sidecar.** Rows carry an optional fifth column, the defined or bound name,
+    so a node that both moved and changed its first line (a function whose signature changed and
+    that moved) keeps its id. Proposed: keep it.
+15. **Files outside a project.** A sidecar path is relative to the directory with `beak.toml`.
+    Without one, `beak fmt` only formats, and `beak sync`, `beak show --ids` and `beak edit` refuse
+    the file (exit 4). So `examples/` has no sidecars. Proposed: keep.
+16. **Nodes without ids.** Cases of a one-line enum (`enum Step=A|B`), inline match arms and
+    function `intent` lines share a line with another node or are part of it, so they have no ids;
+    spec section 5.2 lists every case and every arm. An enum without payloads whose cases carry
+    notes stays in the one-case-per-line form so the notes keep their place. Proposed: keep.
+17. **`beak check` and a missing sidecar.** For a file inside a project, `beak check` reports a
+    missing sidecar as `E505` and a stale one as `E501` (both errors, "run beak sync"). A new file
+    therefore fails `beak check` until it is synced. Alternative: make a missing sidecar a warning.
+18. **Raw block strings in the edit view.** When a node's first line ends inside a multi-line raw
+    string, its ` #id` goes at the end of the line that closes the string (grammar section 2.8 says
+    the first line). Raw block strings are kept byte for byte, so trailing spaces inside them stay.
+19. **Sync does not format.** `beak sync` writes only the sidecar; the checksum is taken over the
+    canonical text, so a file that is not canonical still syncs. Only `beak fmt` and `beak edit`
+    rewrite source files. `beak edit` prints its diagnostics as JSON always.
+20. **Re-attaching is a best effort.** When one statement is deleted and its neighbour edited in
+    the same text change, `beak sync` cannot tell which was deleted and may keep the wrong id
+    (docs/ids.md section 5). Editing through `beak edit` keeps ids exactly.
